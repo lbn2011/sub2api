@@ -15,11 +15,14 @@ const (
 	EventJailbreakConfigLoadFailed = "jailbreak_guard.config_load_failed"
 	EventJailbreakModeChanged      = "jailbreak_guard.mode_changed"
 	EventJailbreakMatched          = "jailbreak_guard.matched"
+	// EventJailbreakOutputMatched 是输出侧检测命中事件（第三档）。
+	EventJailbreakOutputMatched = "jailbreak_guard.output_matched"
 )
 
 var knownJailbreakLogEvents = map[string]struct{}{
 	EventJailbreakConfigUpdated: {}, EventJailbreakConfigLoadFailed: {},
 	EventJailbreakModeChanged: {}, EventJailbreakMatched: {},
+	EventJailbreakOutputMatched: {},
 }
 
 var allowedJailbreakLogFields = map[string]struct{}{

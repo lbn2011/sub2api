@@ -108,6 +108,8 @@ func runSecurityAudit(c *gin.Context, reqLog *zap.Logger, coordinator *securitya
 	request := buildSecurityAuditRequestFromLegacy(apiKey, legacyInput, body, stage)
 	request.AccountID = legacyInput.AccountID
 	request.SkipLegacy = deferredLegacy
+	// 供输出侧检测中间件复用：它需要分组、协议与原始请求体（系统提示词回显比对）。
+	c.Set(securityAuditOutputRequestContextKey, request)
 	if isSecurityAuditWebSocketStage(request.Stage) {
 		if turnNo, ok := securityAuditWSTurn(c); ok {
 			bodyHash := sha256.Sum256(body)

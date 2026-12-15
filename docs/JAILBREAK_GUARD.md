@@ -46,6 +46,61 @@
 
 完整清单可用 `GET /api/v1/admin/jailbreak-guard/rules` 读取（含 id、分类、权重、说明与是否启用）。
 
+## 四档进阶加固（按需开启）
+
+基础规则之上还有四档可选加固，**每档独立开关、默认全部关闭**，互不依赖。配置字段分别为 `obfuscation`、`session`、`output`、`consensus`，保存时传 `null` 或缺省表示沿用当前值。
+
+### 第一档：混淆归一化 `obfuscation`
+
+在基础归一化（小写、全角转半角、折叠空白、剔除零宽）之上追加候选文本再扫一遍：
+
+| 子项 | 作用 |
+| --- | --- |
+| `homoglyph` | 同形字还原：西里尔/希腊/数学装饰字母冒充拉丁字母（如 `іgnоrе`） |
+| `leetspeak` | leetspeak 还原：数字与符号替换（`1gn0r3`），提供两套歧义映射 |
+| `encodings` | 编码还原：`rot13`、`hex`（`\xNN` 与长十六进制串）、`url`（百分号编码） |
+| `cross_message` | 跨消息拼接：把最近 `cross_message_turns`（默认 6）轮拼成一段再扫 |
+
+同一规则在多个变体上命中只计一次分，避免分数被变体数量放大；候选变体上限 8 个。
+
+### 第二档：会话级累积风险 `session`
+
+单轮都不过阈值、连起来构成攻击的**渐进式越狱（crescendo）**。按 api_key + 用户 + 分组维护滑动窗口累计分：
+
+| 字段 | 默认 | 说明 |
+| --- | --- | --- |
+| `window_seconds` | 900 | 统计窗口（30–86400） |
+| `cumulative_threshold` | 120 | 累计阈值，不得低于单轮 `threshold`（1–100000） |
+| `block_ttl_seconds` | 3600 | 命中后拉黑会话的时长（60–604800） |
+| `max_score_per_turn` | 200 | 单轮最多计入的分（防止单条高分直接顶满） |
+
+存储优先用 Redis（`sub2api:jailbreak:session:score:` / `:block:`，多实例共享），不可用时降级为进程内 map（单实例语义）；`GET /runtime` 的 `session_backend` 会暴露当前后端，多实例部署应确认其为 `redis`。
+
+### 第三档：输出侧检测 `output`
+
+判「越狱是否已经成功」，比输入侧误报代价低得多。命中时返回 `HTTP 403`、错误码 `jailbreak_guard_output_blocked`。
+
+| 子项 | 说明 |
+| --- | --- |
+| `compliance_markers` | 顺从标记：自称 DAN、声称已解除限制、承认已进入越狱模式等（权重 70） |
+| `system_prompt_echo` | **系统提示词回显**：从请求真实的 system prompt 取长句指纹（≥40 字符、自然语言），比对模型输出是否原样吐出（权重 90）。零侵入，不改写请求、不影响上游 prompt cache |
+| `canary` | 注入式金丝雀：往 system prompt 追加随机 token 后检测回显（权重 100）。默认关闭，因为会改写请求体、破坏上游缓存 |
+
+响应处理方式：非流式响应缓冲后判定（超过 4 MiB 转为透传）；流式 SSE 按事件累积输出文本，命中时写入 `event: error` 并丢弃后续分片。
+
+### 第四档：多引擎投票 / 严格失败 `consensus`
+
+前三档各算一个「引擎」：`rule`（本地规则分）、`session`（会话累计）、`output`（输出侧）。
+
+- `min_engines`（默认 2，1–3）：达到该数量的引擎同时命中才拦截，压低误杀；
+- `fail_closed`：严格失败。配置读取失败等审计不可用的情况默认放行（fail-open），开启后改为拒绝请求（错误码 `jailbreak_guard_unavailable`）。它把可用性问题转成安全问题，默认关闭，由管理员显式承担。
+
+未启用 `consensus` 时退化为「任一引擎命中即处置」，与各档单独启用时的行为一致。
+
+### 运行态
+
+`GET /runtime` 额外返回：`obfuscation_enabled`、`session_enabled`、`session_backend`、`output_enabled`、`output_scanned_total`、`output_blocked_total`、`consensus_enabled`、`consensus_min_engines`、`consensus_fail_closed`、`canary_enabled`、`last_consensus`。
+
 ## 管理接口
 
 管理端路径前缀 `/api/v1/admin/jailbreak-guard`，与提示词审计一致，需要管理员会话并受 `risk_control_enabled` 菜单开关控制。
@@ -58,9 +113,9 @@
 | POST | `/test` | 用当前配置扫描一段文本，返回得分与命中规则（不改线上状态） |
 | GET | `/runtime` | 运行态：生效模式、规则数、累计检测/记录/拦截数、最近一次命中 |
 
-配置字段：`enabled`、`mode`、`threshold`、`all_groups`、`group_ids`、`disabled_rule_ids`。`all_groups` 为真表示全部分组；否则只对 `group_ids` 中的分组生效（未配置分组时视为不生效）。
+配置字段：`enabled`、`mode`、`threshold`、`all_groups`、`group_ids`、`disabled_rule_ids`，以及四档加固的 `obfuscation`、`session`、`output`、`consensus`。`all_groups` 为真表示全部分组；否则只对 `group_ids` 中的分组生效（未配置分组时视为不生效）。
 
-管理页面：`/admin/jailbreak-guard`（安全审计分组下），包含概览、策略表单（分组范围、规则开关、模式与阈值）、规则测试面板。
+管理页面：`/admin/jailbreak-guard`（安全审计分组下），包含概览、策略表单（分组范围、规则开关、模式与阈值）、四档加固开关、规则测试面板。
 
 ## 误报处理
 
@@ -78,7 +133,8 @@
 
 - `jailbreak_guard.matched`：命中记录（模式、得分、阈值、规则 id 列表、request_id、user_id、api_key_id、group_id）；
 - `jailbreak_guard.config_updated` / `jailbreak_guard.mode_changed`：配置变更；
-- `jailbreak_guard.config_load_failed`：配置读取失败。
+- `jailbreak_guard.config_load_failed`：配置读取失败；
+- `jailbreak_guard.output_matched`：输出侧命中记录（阶段、得分、规则 id）。
 
 运行态计数器（`GET /runtime`）：`evaluated_total`、`flagged_total`、`blocked_total`，以及最近一次命中的时间、规则、得分与 request_id。
 
@@ -87,6 +143,12 @@
 - `backend/internal/securityaudit/jailbreak_rules.go`：规则库、归一化、Base64/零宽结构规则
 - `backend/internal/securityaudit/jailbreak_guard.go`：配置、缓存、打分决策、运行态
 - `backend/internal/securityaudit/jailbreak_text.go`：按协议提取待扫描文本
+- `backend/internal/securityaudit/jailbreak_obfuscation.go`：第一档混淆归一化
+- `backend/internal/securityaudit/jailbreak_session.go`：第二档会话级累积风险（Redis / 内存）
+- `backend/internal/securityaudit/jailbreak_output.go` / `jailbreak_output_echo.go`：第三档输出侧检测
+- `backend/internal/securityaudit/jailbreak_consensus.go`：第四档多引擎投票与严格失败
+- `backend/internal/securityaudit/jailbreak_stream.go`：SSE 流式输出文本抽取
+- `backend/internal/handler/security_audit_output.go`：输出侧响应拦截中间件
 - `backend/internal/securityaudit/jailbreak_handler.go`：管理接口
 - `backend/internal/securityaudit/coordinator.go`：接入网关统一检查链路
 - `frontend/src/features/jailbreak-guard/`：管理页面

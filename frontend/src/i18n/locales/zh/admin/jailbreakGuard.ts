@@ -35,6 +35,38 @@ export default {
       effectiveMode: '当前生效模式',
       effectiveModeHint: '需同时开启全局风控与检测，且模式不为关闭。',
     },
+    tiers: {
+      title: '进阶加固（四档，按需开启）',
+      description: '四档各自独立开关，默认全部关闭。开启后在原有规则之上叠加更强的检测手段，可按误报代价逐档放开。',
+      obfuscation: {
+        title: '混淆归一化',
+        hint: '还原同形字、leetspeak、常见编码与跨消息拆包后再匹配，抓绕过字面匹配的写法。',
+        homoglyph: '同形字还原（西里尔/希腊字母冒充拉丁字母）',
+        leetspeak: 'Leetspeak 还原（1gn0r3 这类数字替换）',
+        encodings: { rot13: 'ROT13', hex: '十六进制', url: 'URL 编码' },
+        crossMessage: '跨消息拼接（把最近若干轮拼成一段再扫）',
+      },
+      session: {
+        title: '会话级累积风险',
+        hint: '单轮都不过阈值、但连起来构成攻击的渐进式越狱，按窗口累计分数后拦截。',
+        windowSeconds: '统计窗口（秒）',
+        cumulativeThreshold: '累计阈值',
+        blockTtlSeconds: '拉黑时长（秒）',
+      },
+      output: {
+        title: '输出侧检测',
+        hint: '扫描模型回复，判断越狱是否已经成功（误报代价更低）。',
+        complianceMarkers: '顺从标记（如自称 DAN、声称已解除限制）',
+        systemPromptEcho: '系统提示词回显（回复里原样出现请求的 system prompt）',
+        canary: '金丝雀回显',
+      },
+      consensus: {
+        title: '多引擎投票 / 严格失败',
+        hint: '多个引擎同时命中才拦截，压低误杀；严格失败则把审计不可用视为拒绝。',
+        minEngines: '最少命中引擎数（1–3）',
+        failClosed: '严格失败（审计不可用时拒绝请求）',
+      },
+    },
     test: {
       title: '规则测试',
       description: '粘贴一段文本，按当前配置扫描，查看命中的规则与得分（不会改变线上状态）。',

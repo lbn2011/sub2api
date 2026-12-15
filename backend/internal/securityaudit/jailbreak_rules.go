@@ -296,8 +296,13 @@ func scanJailbreakText(text string, disabled map[string]struct{}, maxRunes int) 
 		}
 	}
 
-	sort.SliceStable(result.Matches, func(i, j int) bool { return result.Matches[i].StartRune < result.Matches[j].StartRune })
+	sortJailbreakMatches(result.Matches)
 	return result
+}
+
+// sortJailbreakMatches 按命中位置排序，让管理端展示顺序与文本顺序一致。
+func sortJailbreakMatches(matches []JailbreakMatch) {
+	sort.SliceStable(matches, func(i, j int) bool { return matches[i].StartRune < matches[j].StartRune })
 }
 
 // trimJailbreakScanRunes 按扫描上限截断文本，避免对超大请求做 Base64 解码。

@@ -41,6 +41,15 @@ type JailbreakGuard struct {
 	flagged   atomic.Int64
 	blocked   atomic.Int64
 
+	// 第二档：会话级累积风险。store 为空时该档不生效。
+	sessionStore JailbreakSessionStore
+	sessionMu    sync.Mutex
+	sessionInit  bool
+
+	// 第三档：输出侧检测计数。
+	outputBlocked atomic.Int64
+	outputScanned atomic.Int64
+
 	lastMu sync.RWMutex
 	last   jailbreakLastMatch
 }
@@ -50,11 +59,26 @@ type jailbreakLastMatch struct {
 	Rules     []string
 	Score     int
 	RequestID string
+	Consensus string
 }
 
 // NewJailbreakGuard 创建破甲检测引擎。settings 为空时引擎保持关闭。
+//
+// 会话级累积风险默认使用进程内存储；多实例部署应改用
+// NewJailbreakGuardWithSessionStore 注入 Redis 实现，否则各实例的风险窗口
+// 不会汇总（Runtime() 会通过 session_backend 暴露当前后端）。
 func NewJailbreakGuard(settings service.SettingRepository) *JailbreakGuard {
 	return &JailbreakGuard{settings: settings, clock: realClock{}}
+}
+
+// NewJailbreakGuardWithSessionStore 注入自定义会话存储（通常是 Redis）。
+//
+// store 为空时退回进程内实现，行为与 NewJailbreakGuard 一致。
+func NewJailbreakGuardWithSessionStore(settings service.SettingRepository, store JailbreakSessionStore) *JailbreakGuard {
+	guard := NewJailbreakGuard(settings)
+	guard.sessionStore = store
+	guard.sessionInit = true
+	return guard
 }
 
 // DefaultJailbreakStorageConfig 是未配置时的默认值：关闭、阻断模式、默认阈值、全部分组。
@@ -104,6 +128,10 @@ func normalizeJailbreakStorageConfig(config jailbreakStorageConfig) jailbreakSto
 	config.GroupIDs = dedupeJailbreakGroupIDs(config.GroupIDs)
 	config.DisabledRuleIDs = dedupeJailbreakRuleIDs(config.DisabledRuleIDs)
 	config.ChangeSummary = strings.TrimSpace(config.ChangeSummary)
+	config.Obfuscation = normalizeJailbreakObfuscationConfig(config.Obfuscation)
+	config.Session = normalizeJailbreakSessionConfig(config.Session)
+	config.Output = normalizeJailbreakOutputConfig(config.Output)
+	config.Consensus = normalizeJailbreakConsensusConfig(config.Consensus)
 	return config
 }
 
@@ -283,7 +311,7 @@ func (g *JailbreakGuard) Evaluate(ctx context.Context, req Request) *JailbreakVe
 		return nil
 	}
 	g.ensureFresh(ctx)
-	storage, riskControl, _, _ := g.snapshot()
+	storage, riskControl, loadErr, _ := g.snapshot()
 	mode := jailbreakEffectiveMode(storage, riskControl)
 	if mode == JailbreakGuardModeOff {
 		return nil
@@ -291,17 +319,57 @@ func (g *JailbreakGuard) Evaluate(ctx context.Context, req Request) *JailbreakVe
 	if !jailbreakConfigApplies(storage, req.GroupID) {
 		return nil
 	}
-	text := ExtractJailbreakScanText(req)
-	if text == "" {
-		return nil
-	}
 	started := g.clock.Now()
-	result := scanJailbreakText(text, jailbreakDisabledRuleSet(storage.DisabledRuleIDs), DefaultJailbreakMaxScanRunes)
-	g.evaluated.Add(1)
-	if result.Score < storage.Threshold {
+	disabled := jailbreakDisabledRuleSet(storage.DisabledRuleIDs)
+
+	// 第一档：逐轮扫描 + 混淆变体（同形字 / leetspeak / 编码）；开启跨消息时才拼接各轮。
+	//
+	// 逐轮扫描是必要的：normalizeJailbreakText 会把换行压成空格，若先把各轮拼成一段
+	// 再扫描，"前一条说 A、后一条说 B" 的拆包写法会被当成同一句话命中，跨消息开关
+	// 也就失去意义。逐轮扫 + 可选拼接，才能让这个开关真正区分两种行为。
+	segments := ExtractJailbreakScanSegments(req)
+	if len(segments) == 0 {
 		return nil
 	}
+	result := jailbreakScanResult{}
+	for _, segment := range segments {
+		variants := jailbreakObfuscationVariants(segment, storage.Obfuscation, nil)
+		result = mergeJailbreakScanResults(result, scanJailbreakTextWithVariants(segment, variants, disabled, DefaultJailbreakMaxScanRunes))
+	}
+	if storage.Obfuscation.CrossMessage {
+		if joined := joinJailbreakCrossMessageText(segments, storage.Obfuscation.CrossMessageTurns); joined != "" {
+			result = mergeJailbreakScanResults(result, scanJailbreakText(joined, disabled, DefaultJailbreakMaxScanRunes))
+		}
+	}
+	g.evaluated.Add(1)
+
+	// 逐引擎投票：rule 引擎用单轮得分，session 引擎用窗口累计分，output 引擎
+	// 只在响应侧启用（此处记为未命中，由 ScanJailbreakOutput 单独判定）。
+	votes := []JailbreakEngineVote{{
+		Name: "rule", Hit: result.Score >= storage.Threshold, Score: result.Score,
+		Detail: jailbreakRuleSummary(result.Matches),
+	}}
+	sessionVerdict, sessionHit := g.evaluateSession(ctx, req, storage, result.Score)
+	if storage.Session.Enabled {
+		votes = append(votes, JailbreakEngineVote{
+			Name: "session", Hit: sessionHit, Score: sessionVerdict.Score,
+			Detail: sessionVerdict.Detail,
+		})
+	}
+	unavailable := loadErr != "" && storage.Consensus.FailClosed
+	consensus := newJailbreakConsensus(votes, storage.Consensus, unavailable)
+	if !jailbreakConsensusBlocked(consensus) {
+		return nil
+	}
+
 	verdict := buildJailbreakVerdict(mode, storage, result, int(g.clock.Now().Sub(started).Milliseconds()))
+	verdict.Consensus = &consensus
+	// 会话引擎单独命中时，把结论归因到会话风险，便于管理端区分。
+	if sessionHit && result.Score < storage.Threshold {
+		verdict.Score = sessionVerdict.Score
+		verdict.Threshold = sessionVerdict.Threshold
+		verdict.Session = &sessionVerdict
+	}
 	if verdict.Action == jailbreakActionBlock {
 		g.blocked.Add(1)
 	} else {
@@ -313,8 +381,102 @@ func (g *JailbreakGuard) Evaluate(ctx context.Context, req Request) *JailbreakVe
 		"score": verdict.Score, "threshold": verdict.Threshold, "rule_count": len(verdict.Matches),
 		"matched_rules": jailbreakRuleSummary(verdict.Matches), "config_version": storage.ConfigVersion,
 		"endpoint": req.Endpoint, "protocol": req.Protocol, "group_id": req.GroupID,
+		"consensus": jailbreakConsensusSummary(consensus),
 	})
 	return verdict
+}
+
+// mergeJailbreakScanResults 合并两次扫描结果，同一规则只保留首次命中。
+//
+// 逐轮扫描时同一条规则可能在多轮各命中一次，必须去重，否则分数会被轮数放大。
+func mergeJailbreakScanResults(into jailbreakScanResult, other jailbreakScanResult) jailbreakScanResult {
+	if len(into.Matches) == 0 {
+		into.Matches = append([]JailbreakMatch(nil), other.Matches...)
+		into.Score = other.Score
+		into.ScanRunes = other.ScanRunes
+		return into
+	}
+	seen := make(map[string]struct{}, len(into.Matches))
+	for _, match := range into.Matches {
+		seen[match.RuleID] = struct{}{}
+	}
+	for _, match := range other.Matches {
+		if _, dup := seen[match.RuleID]; dup {
+			continue
+		}
+		seen[match.RuleID] = struct{}{}
+		into.Matches = append(into.Matches, match)
+		into.Score += match.Weight
+	}
+	if other.ScanRunes > into.ScanRunes {
+		into.ScanRunes = other.ScanRunes
+	}
+	sortJailbreakMatches(into.Matches)
+	return into
+}
+
+// evaluateSession 执行第二档的会话级累计风险判定。
+//
+// 返回的 verdict 始终非空（未启用或未命中时为零值），第二返回值表示是否命中。
+// 存储不可用时按未命中处理，是否 fail-closed 由第四档统一决定。
+func (g *JailbreakGuard) evaluateSession(ctx context.Context, req Request, storage jailbreakStorageConfig, turnScore int) (JailbreakSessionVerdict, bool) {
+	verdict := JailbreakSessionVerdict{}
+	if !storage.Session.Enabled {
+		return verdict, false
+	}
+	key := jailbreakSessionKey(req)
+	if key == "" {
+		return verdict, false
+	}
+	store := g.sessionStoreOrDefault()
+	if store == nil {
+		return verdict, false
+	}
+	if blocked, err := store.Blocked(ctx, key); err == nil && blocked {
+		verdict.Score = storage.Session.CumulativeThreshold
+		verdict.Threshold = storage.Session.CumulativeThreshold
+		verdict.Detail = "会话处于破甲拦截期"
+		verdict.Blocked = true
+		return verdict, true
+	}
+	if turnScore <= 0 {
+		return verdict, false
+	}
+	window := time.Duration(storage.Session.WindowSeconds) * time.Second
+	perTurn := turnScore
+	if storage.Session.MaxScorePerTurn > 0 && perTurn > storage.Session.MaxScorePerTurn {
+		perTurn = storage.Session.MaxScorePerTurn
+	}
+	total, err := store.AddScore(ctx, key, perTurn, window)
+	if err != nil {
+		return verdict, false
+	}
+	verdict.Score = total
+	verdict.Threshold = storage.Session.CumulativeThreshold
+	if total < storage.Session.CumulativeThreshold {
+		verdict.Detail = "窗口内累计分未达阈值"
+		return verdict, false
+	}
+	ttl := time.Duration(storage.Session.BlockTTLSeconds) * time.Second
+	_ = store.Block(ctx, key, ttl)
+	_ = store.Reset(ctx, key)
+	verdict.Blocked = true
+	verdict.Detail = "窗口内累计分达阈值"
+	return verdict, true
+}
+
+// sessionStoreOrDefault 返回会话存储，未注入时懒创建进程内实现。
+func (g *JailbreakGuard) sessionStoreOrDefault() JailbreakSessionStore {
+	if g.sessionStore != nil {
+		return g.sessionStore
+	}
+	g.sessionMu.Lock()
+	defer g.sessionMu.Unlock()
+	if g.sessionStore == nil {
+		g.sessionStore = newMemoryJailbreakSessionStore(g.clock)
+		g.sessionInit = true
+	}
+	return g.sessionStore
 }
 
 const (
@@ -354,8 +516,12 @@ func (g *JailbreakGuard) recordLastMatch(requestID string, verdict *JailbreakVer
 	for _, match := range verdict.Matches {
 		rules = append(rules, match.RuleID)
 	}
+	summary := ""
+	if verdict.Consensus != nil {
+		summary = jailbreakConsensusSummary(*verdict.Consensus)
+	}
 	g.last = jailbreakLastMatch{
-		At: g.clock.Now(), Rules: rules, Score: verdict.Score, RequestID: requestID,
+		At: g.clock.Now(), Rules: rules, Score: verdict.Score, RequestID: requestID, Consensus: summary,
 	}
 }
 
@@ -413,6 +579,8 @@ func jailbreakPublicConfig(storage jailbreakStorageConfig, riskControl bool) Jai
 		DisabledRuleIDs: append([]string(nil), storage.DisabledRuleIDs...),
 		ConfigVersion:   storage.ConfigVersion, UpdatedAt: storage.UpdatedAt,
 		UpdatedBy: storage.UpdatedBy, ChangeSummary: storage.ChangeSummary,
+		Obfuscation: storage.Obfuscation, Session: storage.Session,
+		Output: storage.Output, Consensus: storage.Consensus,
 	}
 }
 
@@ -455,8 +623,20 @@ func (g *JailbreakGuard) SaveConfig(ctx context.Context, req UpdateJailbreakGuar
 		Enabled: req.Enabled, Mode: mode, Threshold: req.Threshold, AllGroups: req.AllGroups,
 		GroupIDs: dedupeJailbreakGroupIDs(req.GroupIDs), DisabledRuleIDs: dedupeJailbreakRuleIDs(req.DisabledRuleIDs),
 		ConfigVersion: current.ConfigVersion + 1, UpdatedAt: now, UpdatedBy: actorID,
-		ChangeSummary: jailbreakChangeSummary(current, req, mode),
 	}
+	// 四档加固：指针为 nil 时沿用当前值，避免只改阈值的管理端把已开启的档位关掉。
+	// 基准必须是 current（已存在的配置）而不是 next（新建、档位为零值）。
+	tiers := mergeJailbreakTierConfigs(current, req)
+	next.Obfuscation, next.Session, next.Output, next.Consensus =
+		tiers.Obfuscation, tiers.Session, tiers.Output, tiers.Consensus
+	next = normalizeJailbreakStorageConfig(next)
+	next.ConfigVersion = current.ConfigVersion + 1
+	next.UpdatedAt = now
+	next.UpdatedBy = actorID
+	if err := validateJailbreakTierConfigs(next); err != nil {
+		return JailbreakGuardConfig{}, err
+	}
+	next.ChangeSummary = jailbreakChangeSummary(current, req, mode, next)
 	raw, err := json.Marshal(next)
 	if err != nil {
 		return JailbreakGuardConfig{}, infraerrors.InternalServer("jailbreak_guard_config_encode_failed", "配置编码失败")
@@ -529,7 +709,7 @@ func validateJailbreakRuleIDs(ids []string) error {
 	return nil
 }
 
-func jailbreakChangeSummary(current jailbreakStorageConfig, req UpdateJailbreakGuardConfigRequest, mode string) string {
+func jailbreakChangeSummary(current jailbreakStorageConfig, req UpdateJailbreakGuardConfigRequest, mode string, next jailbreakStorageConfig) string {
 	parts := make([]string, 0, 6)
 	if current.Enabled != req.Enabled {
 		parts = append(parts, fmt.Sprintf("enabled %t→%t", current.Enabled, req.Enabled))
@@ -549,6 +729,7 @@ func jailbreakChangeSummary(current jailbreakStorageConfig, req UpdateJailbreakG
 	if !sameStringSet(current.DisabledRuleIDs, req.DisabledRuleIDs) {
 		parts = append(parts, fmt.Sprintf("disabled_rules %d→%d", len(current.DisabledRuleIDs), len(req.DisabledRuleIDs)))
 	}
+	parts = append(parts, describeJailbreakTiers(current, next)...)
 	if len(parts) == 0 {
 		return "no-op save"
 	}
@@ -606,6 +787,17 @@ func (g *JailbreakGuard) Runtime(ctx context.Context) JailbreakGuardRuntime {
 		EvaluatedTotal:     g.evaluated.Load(),
 		FlaggedTotal:       g.flagged.Load(),
 		BlockedTotal:       g.blocked.Load(),
+
+		ObfuscationEnabled:  storage.Obfuscation.Enabled,
+		SessionEnabled:      storage.Session.Enabled,
+		SessionBackend:      g.sessionStoreOrDefault().Backend(),
+		OutputEnabled:       storage.Output.Enabled,
+		OutputScannedTotal:  g.outputScanned.Load(),
+		OutputBlockedTotal:  g.outputBlocked.Load(),
+		ConsensusEnabled:    storage.Consensus.Enabled,
+		ConsensusMinEngines: storage.Consensus.MinEngines,
+		ConsensusFailClosed: storage.Consensus.FailClosed,
+		CanaryEnabled:       storage.Output.Enabled && storage.Output.Canary,
 	}
 	if !loadedAt.IsZero() {
 		at := loadedAt
@@ -620,6 +812,7 @@ func (g *JailbreakGuard) Runtime(ctx context.Context) JailbreakGuardRuntime {
 		out.LastMatchedRules = append([]string(nil), last.Rules...)
 		out.LastScore = last.Score
 		out.LastRequestID = last.RequestID
+		out.LastConsensus = last.Consensus
 	}
 	return out
 }

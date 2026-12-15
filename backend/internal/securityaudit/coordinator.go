@@ -59,6 +59,38 @@ func (c *Coordinator) Check(ctx context.Context, req Request) Decision {
 	return decision
 }
 
+// JailbreakOutputEngine 是本地防破甲检测的输出侧能力。
+//
+// 第三档只在响应返回后执行，因此与输入侧分开：输出侧未启用时 OutputEnabled
+// 返回 false，调用方应完全跳过响应包装，保证默认关闭时零开销。
+type JailbreakOutputEngine interface {
+	OutputEnabled() bool
+	EvaluateOutput(ctx context.Context, req Request, responseText string) *JailbreakVerdict
+}
+
+func (c *Coordinator) jailbreakOutput() JailbreakOutputEngine {
+	if c == nil || c.jailbreak == nil {
+		return nil
+	}
+	engine, _ := c.jailbreak.(JailbreakOutputEngine)
+	return engine
+}
+
+// OutputEnabled 报告输出侧检测当前是否生效。
+func (c *Coordinator) OutputEnabled() bool {
+	engine := c.jailbreakOutput()
+	return engine != nil && engine.OutputEnabled()
+}
+
+// EvaluateOutput 对一次响应文本执行输出侧检测，返回 nil 表示未命中或未启用。
+func (c *Coordinator) EvaluateOutput(ctx context.Context, req Request, responseText string) *JailbreakVerdict {
+	engine := c.jailbreakOutput()
+	if engine == nil {
+		return nil
+	}
+	return engine.EvaluateOutput(ctx, req, responseText)
+}
+
 func (c *Coordinator) checkJailbreak(ctx context.Context, req Request) *JailbreakVerdict {
 	if c.jailbreak == nil {
 		return nil

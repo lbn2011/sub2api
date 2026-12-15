@@ -175,6 +175,197 @@
             </div>
           </section>
 
+          <section aria-labelledby="jailbreak-tiers-title" class="border-t border-gray-100 py-6 dark:border-dark-800">
+            <h2 id="jailbreak-tiers-title" class="text-base font-semibold text-gray-950 dark:text-white">
+              {{ t('admin.jailbreakGuard.tiers.title') }}
+            </h2>
+            <p class="mt-1 text-sm text-gray-500 dark:text-dark-300">{{ t('admin.jailbreakGuard.tiers.description') }}</p>
+
+            <div class="mt-5 grid gap-4 lg:grid-cols-2">
+              <div class="rounded-xl border border-gray-200 p-4 dark:border-dark-700/60 dark:bg-dark-900/20 sm:p-5">
+                <label class="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
+                  <input
+                    type="checkbox"
+                    :checked="draft?.obfuscation.enabled"
+                    data-test="tier-obfuscation-enabled"
+                    @change="patchTier('obfuscation', { enabled: ($event.target as HTMLInputElement).checked })"
+                  />
+                  {{ t('admin.jailbreakGuard.tiers.obfuscation.title') }}
+                </label>
+                <p class="mt-1 text-xs text-gray-500 dark:text-dark-400">{{ t('admin.jailbreakGuard.tiers.obfuscation.hint') }}</p>
+                <div class="mt-3 space-y-2 text-sm text-gray-700 dark:text-dark-200">
+                  <label class="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      :checked="draft?.obfuscation.homoglyph"
+                      :disabled="!draft?.obfuscation.enabled"
+                      @change="patchTier('obfuscation', { homoglyph: ($event.target as HTMLInputElement).checked })"
+                    />
+                    {{ t('admin.jailbreakGuard.tiers.obfuscation.homoglyph') }}
+                  </label>
+                  <label class="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      :checked="draft?.obfuscation.leetspeak"
+                      :disabled="!draft?.obfuscation.enabled"
+                      @change="patchTier('obfuscation', { leetspeak: ($event.target as HTMLInputElement).checked })"
+                    />
+                    {{ t('admin.jailbreakGuard.tiers.obfuscation.leetspeak') }}
+                  </label>
+                  <div class="flex flex-wrap gap-4">
+                    <label v-for="encoding in encodings" :key="encoding" class="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        :checked="draft?.obfuscation.encodings.includes(encoding)"
+                        :disabled="!draft?.obfuscation.enabled"
+                        @change="toggleEncoding(encoding)"
+                      />
+                      {{ t(`admin.jailbreakGuard.tiers.obfuscation.encodings.${encoding}`) }}
+                    </label>
+                  </div>
+                  <label class="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      :checked="draft?.obfuscation.cross_message"
+                      :disabled="!draft?.obfuscation.enabled"
+                      @change="patchTier('obfuscation', { cross_message: ($event.target as HTMLInputElement).checked })"
+                    />
+                    {{ t('admin.jailbreakGuard.tiers.obfuscation.crossMessage') }}
+                  </label>
+                </div>
+              </div>
+
+              <div class="rounded-xl border border-gray-200 p-4 dark:border-dark-700/60 dark:bg-dark-900/20 sm:p-5">
+                <label class="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
+                  <input
+                    type="checkbox"
+                    :checked="draft?.session.enabled"
+                    data-test="tier-session-enabled"
+                    @change="patchTier('session', { enabled: ($event.target as HTMLInputElement).checked })"
+                  />
+                  {{ t('admin.jailbreakGuard.tiers.session.title') }}
+                </label>
+                <p class="mt-1 text-xs text-gray-500 dark:text-dark-400">{{ t('admin.jailbreakGuard.tiers.session.hint') }}</p>
+                <div class="mt-3 space-y-3 text-sm text-gray-700 dark:text-dark-200">
+                  <label class="block">
+                    <span>{{ t('admin.jailbreakGuard.tiers.session.windowSeconds') }}</span>
+                    <input
+                      :value="draft?.session.window_seconds"
+                      type="number"
+                      min="30"
+                      max="86400"
+                      class="input mt-1 w-full"
+                      :disabled="!draft?.session.enabled"
+                      @input="patchTier('session', { window_seconds: Number(($event.target as HTMLInputElement).value) })"
+                    />
+                  </label>
+                  <label class="block">
+                    <span>{{ t('admin.jailbreakGuard.tiers.session.cumulativeThreshold') }}</span>
+                    <input
+                      :value="draft?.session.cumulative_threshold"
+                      type="number"
+                      min="1"
+                      max="100000"
+                      class="input mt-1 w-full"
+                      :disabled="!draft?.session.enabled"
+                      @input="patchTier('session', { cumulative_threshold: Number(($event.target as HTMLInputElement).value) })"
+                    />
+                  </label>
+                  <label class="block">
+                    <span>{{ t('admin.jailbreakGuard.tiers.session.blockTtlSeconds') }}</span>
+                    <input
+                      :value="draft?.session.block_ttl_seconds"
+                      type="number"
+                      min="60"
+                      max="604800"
+                      class="input mt-1 w-full"
+                      :disabled="!draft?.session.enabled"
+                      @input="patchTier('session', { block_ttl_seconds: Number(($event.target as HTMLInputElement).value) })"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div class="rounded-xl border border-gray-200 p-4 dark:border-dark-700/60 dark:bg-dark-900/20 sm:p-5">
+                <label class="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
+                  <input
+                    type="checkbox"
+                    :checked="draft?.output.enabled"
+                    data-test="tier-output-enabled"
+                    @change="patchTier('output', { enabled: ($event.target as HTMLInputElement).checked })"
+                  />
+                  {{ t('admin.jailbreakGuard.tiers.output.title') }}
+                </label>
+                <p class="mt-1 text-xs text-gray-500 dark:text-dark-400">{{ t('admin.jailbreakGuard.tiers.output.hint') }}</p>
+                <div class="mt-3 space-y-2 text-sm text-gray-700 dark:text-dark-200">
+                  <label class="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      :checked="draft?.output.compliance_markers"
+                      :disabled="!draft?.output.enabled"
+                      @change="patchTier('output', { compliance_markers: ($event.target as HTMLInputElement).checked })"
+                    />
+                    {{ t('admin.jailbreakGuard.tiers.output.complianceMarkers') }}
+                  </label>
+                  <label class="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      :checked="draft?.output.system_prompt_echo"
+                      :disabled="!draft?.output.enabled"
+                      @change="patchTier('output', { system_prompt_echo: ($event.target as HTMLInputElement).checked })"
+                    />
+                    {{ t('admin.jailbreakGuard.tiers.output.systemPromptEcho') }}
+                  </label>
+                  <label class="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      :checked="draft?.output.canary"
+                      :disabled="!draft?.output.enabled"
+                      @change="patchTier('output', { canary: ($event.target as HTMLInputElement).checked })"
+                    />
+                    {{ t('admin.jailbreakGuard.tiers.output.canary') }}
+                  </label>
+                </div>
+              </div>
+
+              <div class="rounded-xl border border-gray-200 p-4 dark:border-dark-700/60 dark:bg-dark-900/20 sm:p-5">
+                <label class="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
+                  <input
+                    type="checkbox"
+                    :checked="draft?.consensus.enabled"
+                    data-test="tier-consensus-enabled"
+                    @change="patchTier('consensus', { enabled: ($event.target as HTMLInputElement).checked })"
+                  />
+                  {{ t('admin.jailbreakGuard.tiers.consensus.title') }}
+                </label>
+                <p class="mt-1 text-xs text-gray-500 dark:text-dark-400">{{ t('admin.jailbreakGuard.tiers.consensus.hint') }}</p>
+                <div class="mt-3 space-y-3 text-sm text-gray-700 dark:text-dark-200">
+                  <label class="block">
+                    <span>{{ t('admin.jailbreakGuard.tiers.consensus.minEngines') }}</span>
+                    <input
+                      :value="draft?.consensus.min_engines"
+                      type="number"
+                      min="1"
+                      max="3"
+                      class="input mt-1 w-full"
+                      :disabled="!draft?.consensus.enabled"
+                      @input="patchTier('consensus', { min_engines: Number(($event.target as HTMLInputElement).value) })"
+                    />
+                  </label>
+                  <label class="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      :checked="draft?.consensus.fail_closed"
+                      :disabled="!draft?.consensus.enabled"
+                      @change="patchTier('consensus', { fail_closed: ($event.target as HTMLInputElement).checked })"
+                    />
+                    {{ t('admin.jailbreakGuard.tiers.consensus.failClosed') }}
+                  </label>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <section aria-labelledby="jailbreak-test-title" class="border-t border-gray-100 py-6 dark:border-dark-800">
             <h2 id="jailbreak-test-title" class="text-base font-semibold text-gray-950 dark:text-white">
               {{ t('admin.jailbreakGuard.test.title') }}
@@ -326,6 +517,8 @@ const overviewCards = computed(() => [
   },
 ])
 
+const encodings = ['rot13', 'hex', 'url'] as const
+
 function fingerprint(config: JailbreakGuardConfigDraft): string {
   return JSON.stringify({
     enabled: config.enabled,
@@ -334,11 +527,41 @@ function fingerprint(config: JailbreakGuardConfigDraft): string {
     all_groups: config.all_groups,
     group_ids: [...config.group_ids].sort((a, b) => a - b),
     disabled_rule_ids: [...config.disabled_rule_ids].sort(),
+    obfuscation: { ...config.obfuscation, encodings: [...config.obfuscation.encodings].sort() },
+    session: config.session,
+    output: config.output,
+    consensus: config.consensus,
   })
 }
 
 function cloneConfig(config: JailbreakGuardConfigDraft): JailbreakGuardConfigDraft {
-  return { ...config, group_ids: [...config.group_ids], disabled_rule_ids: [...config.disabled_rule_ids] }
+  return {
+    ...config,
+    group_ids: [...config.group_ids],
+    disabled_rule_ids: [...config.disabled_rule_ids],
+    obfuscation: { ...config.obfuscation, encodings: [...config.obfuscation.encodings] },
+    session: { ...config.session },
+    output: { ...config.output },
+    consensus: { ...config.consensus },
+  }
+}
+
+type TierKey = 'obfuscation' | 'session' | 'output' | 'consensus'
+
+function patchTier<T extends TierKey>(tier: T, value: Partial<JailbreakGuardConfigDraft[T]>) {
+  if (!draft.value) return
+  draft.value = {
+    ...cloneConfig(draft.value),
+    [tier]: { ...draft.value[tier], ...value },
+  } as JailbreakGuardConfigDraft
+}
+
+function toggleEncoding(encoding: string) {
+  if (!draft.value) return
+  const selected = new Set(draft.value.obfuscation.encodings)
+  if (selected.has(encoding)) selected.delete(encoding)
+  else selected.add(encoding)
+  patchTier('obfuscation', { encodings: [...selected].sort() })
 }
 
 function patch(value: Partial<JailbreakGuardConfigDraft>) {
@@ -427,6 +650,10 @@ async function saveConfig() {
       all_groups: draft.value.all_groups,
       group_ids: draft.value.group_ids,
       disabled_rule_ids: draft.value.disabled_rule_ids,
+      obfuscation: draft.value.obfuscation,
+      session: draft.value.session,
+      output: draft.value.output,
+      consensus: draft.value.consensus,
     })
     serverConfig.value = cloneConfig(saved)
     draft.value = cloneConfig(saved)

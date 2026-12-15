@@ -1,6 +1,38 @@
 export type JailbreakGuardMode = 'off' | 'observe' | 'block'
 export type JailbreakDecision = 'allow' | 'flag' | 'block'
 
+// 四档加固能力，各自独立开关，默认全部关闭。
+export interface JailbreakObfuscationConfig {
+  enabled: boolean
+  homoglyph: boolean
+  leetspeak: boolean
+  encodings: string[]
+  cross_message: boolean
+  cross_message_turns: number
+}
+
+export interface JailbreakSessionConfig {
+  enabled: boolean
+  window_seconds: number
+  cumulative_threshold: number
+  block_ttl_seconds: number
+  max_score_per_turn: number
+}
+
+export interface JailbreakOutputConfig {
+  enabled: boolean
+  compliance_markers: boolean
+  system_prompt_echo: boolean
+  canary: boolean
+  max_scan_runes: number
+}
+
+export interface JailbreakConsensusConfig {
+  enabled: boolean
+  min_engines: number
+  fail_closed: boolean
+}
+
 export interface JailbreakGuardConfig {
   enabled: boolean
   mode: JailbreakGuardMode
@@ -13,6 +45,10 @@ export interface JailbreakGuardConfig {
   updated_at: string
   updated_by: number
   change_summary: string
+  obfuscation: JailbreakObfuscationConfig
+  session: JailbreakSessionConfig
+  output: JailbreakOutputConfig
+  consensus: JailbreakConsensusConfig
 }
 
 export interface JailbreakGuardConfigDraft extends JailbreakGuardConfig {}
@@ -25,6 +61,10 @@ export interface JailbreakGuardUpdateRequest {
   all_groups: boolean
   group_ids: number[]
   disabled_rule_ids: string[]
+  obfuscation: JailbreakObfuscationConfig
+  session: JailbreakSessionConfig
+  output: JailbreakOutputConfig
+  consensus: JailbreakConsensusConfig
 }
 
 export interface JailbreakRule {
@@ -76,6 +116,17 @@ export interface JailbreakGuardRuntime {
   last_matched_rules?: string[]
   last_score?: number
   last_request_id?: string
+  obfuscation_enabled: boolean
+  session_enabled: boolean
+  session_backend?: string
+  output_enabled: boolean
+  output_scanned_total: number
+  output_blocked_total: number
+  consensus_enabled: boolean
+  consensus_min_engines?: number
+  consensus_fail_closed: boolean
+  canary_enabled: boolean
+  last_consensus?: string
 }
 
 export interface JailbreakGuardGroup {

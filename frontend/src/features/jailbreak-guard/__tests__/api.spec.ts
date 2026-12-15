@@ -32,6 +32,19 @@ describe('Jailbreak Guard API', () => {
       all_groups: true,
       group_ids: [],
       disabled_rule_ids: ['jailbreak_term_en'],
+      obfuscation: {
+        enabled: true, homoglyph: true, leetspeak: false,
+        encodings: ['rot13'], cross_message: false, cross_message_turns: 6,
+      },
+      session: {
+        enabled: false, window_seconds: 900, cumulative_threshold: 120,
+        block_ttl_seconds: 3600, max_score_per_turn: 200,
+      },
+      output: {
+        enabled: false, compliance_markers: true, system_prompt_echo: true,
+        canary: false, max_scan_runes: 8000,
+      },
+      consensus: { enabled: false, min_engines: 2, fail_closed: false },
     })
     expect(client.put).toHaveBeenCalledWith('/admin/jailbreak-guard/config', expect.objectContaining({
       expected_config_version: 2,

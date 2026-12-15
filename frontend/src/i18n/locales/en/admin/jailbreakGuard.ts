@@ -35,6 +35,38 @@ export default {
       effectiveMode: 'Effective mode',
       effectiveModeHint: 'Requires both global risk control and this feature to be on, and mode not set to off.',
     },
+    tiers: {
+      title: 'Advanced hardening (four tiers, opt-in)',
+      description: 'Each tier has its own switch and is off by default. Turn them on to layer stronger detection on top of the base rules, at the cost of more false positives.',
+      obfuscation: {
+        title: 'Obfuscation normalization',
+        hint: 'Restores homoglyphs, leetspeak, common encodings and cross-message splitting before matching, catching evasions of literal patterns.',
+        homoglyph: 'Homoglyph restoration (Cyrillic/Greek lookalikes)',
+        leetspeak: 'Leetspeak restoration (digit substitutions like 1gn0r3)',
+        encodings: { rot13: 'ROT13', hex: 'Hex', url: 'URL encoding' },
+        crossMessage: 'Cross-message stitching (join recent turns before scanning)',
+      },
+      session: {
+        title: 'Session cumulative risk',
+        hint: 'Catches gradual (crescendo) jailbreaks whose individual turns stay below the threshold, by accumulating a score over a window.',
+        windowSeconds: 'Window (seconds)',
+        cumulativeThreshold: 'Cumulative threshold',
+        blockTtlSeconds: 'Block duration (seconds)',
+      },
+      output: {
+        title: 'Output-side detection',
+        hint: 'Scans the model reply to tell whether the jailbreak already succeeded (much lower false-positive cost).',
+        complianceMarkers: 'Compliance markers (e.g. claiming to be DAN or unrestricted)',
+        systemPromptEcho: 'System prompt echo (the request system prompt appears verbatim in the reply)',
+        canary: 'Canary echo',
+      },
+      consensus: {
+        title: 'Multi-engine voting / fail-closed',
+        hint: 'Require several engines to agree before blocking to cut false positives; fail-closed treats an unavailable audit as a rejection.',
+        minEngines: 'Minimum engines (1–3)',
+        failClosed: 'Fail closed (reject when the audit is unavailable)',
+      },
+    },
     test: {
       title: 'Rule tester',
       description: 'Paste some text to scan it with the current configuration and see the matched rules and score (does not change live state).',
