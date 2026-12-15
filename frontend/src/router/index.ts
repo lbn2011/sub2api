@@ -647,6 +647,19 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/jailbreak-guard',
+    name: 'AdminJailbreakGuard',
+    component: () => import('@/features/jailbreak-guard/JailbreakGuardView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Jailbreak Detection',
+      titleKey: 'admin.jailbreakGuard.title',
+      descriptionKey: 'admin.jailbreakGuard.description',
+      requiresRiskControl: true
+    }
+  },
+  {
     path: '/admin/usage',
     name: 'AdminUsage',
     component: () => import('@/views/admin/UsageView.vue'),

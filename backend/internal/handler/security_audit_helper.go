@@ -159,6 +159,14 @@ func logSecurityAuditDone(reqLog *zap.Logger, request securityaudit.Request, dec
 		zap.String("request_id", request.RequestID), zap.String("decision", string(decision.Kind)),
 		zap.String("error_code", decision.ErrorCode), zap.Bool("allow_next_stage", decision.AllowNextStage),
 		zap.String("stage", request.Stage), zap.Bool("cached", cached))
+	if decision.Jailbreak != nil {
+		// 破甲检测只在日志里记录规则 ID、分数和模式，不落库客户端原文。
+		reqLog.Info("security_audit.jailbreak_guard_verdict",
+			zap.String("request_id", request.RequestID), zap.String("action", decision.Jailbreak.Action),
+			zap.String("mode", decision.Jailbreak.Mode), zap.Int("score", decision.Jailbreak.Score),
+			zap.Int("threshold", decision.Jailbreak.Threshold),
+			zap.Strings("rule_ids", decision.Jailbreak.MatchedRuleIDs()))
+	}
 }
 
 func securityAuditWSTurn(c *gin.Context) (int, bool) {

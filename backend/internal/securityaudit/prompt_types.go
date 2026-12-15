@@ -159,13 +159,14 @@ type LegacyDecision struct {
 }
 
 type Decision struct {
-	Kind           DecisionKind    `json:"kind"`
-	HTTPStatus     int             `json:"http_status"`
-	ErrorCode      string          `json:"error_code,omitempty"`
-	ClientMessage  string          `json:"client_message,omitempty"`
-	Legacy         *LegacyDecision `json:"legacy,omitempty"`
-	Prompt         *PromptDecision `json:"prompt,omitempty"`
-	AllowNextStage bool            `json:"allow_next_stage"`
+	Kind           DecisionKind      `json:"kind"`
+	HTTPStatus     int               `json:"http_status"`
+	ErrorCode      string            `json:"error_code,omitempty"`
+	ClientMessage  string            `json:"client_message,omitempty"`
+	Legacy         *LegacyDecision   `json:"legacy,omitempty"`
+	Prompt         *PromptDecision   `json:"prompt,omitempty"`
+	Jailbreak      *JailbreakVerdict `json:"jailbreak,omitempty"`
+	AllowNextStage bool              `json:"allow_next_stage"`
 }
 
 type IssueSummary struct {

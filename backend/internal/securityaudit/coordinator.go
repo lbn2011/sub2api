@@ -11,6 +11,11 @@ type LegacyEngine interface {
 	Check(ctx context.Context, req Request) (*LegacyDecision, error)
 }
 
+// JailbreakEngine 是本地防破甲检测引擎。Evaluate 返回 nil 表示未命中或未启用。
+type JailbreakEngine interface {
+	Evaluate(ctx context.Context, req Request) *JailbreakVerdict
+}
+
 type PromptEngine interface {
 	EffectiveMode() Mode
 	// Enqueue borrows req read-only for this call; implementations must copy
@@ -20,18 +25,48 @@ type PromptEngine interface {
 }
 
 type Coordinator struct {
-	legacy LegacyEngine
-	prompt PromptEngine
+	legacy    LegacyEngine
+	prompt    PromptEngine
+	jailbreak JailbreakEngine
 }
 
 func NewCoordinator(legacy LegacyEngine, prompt PromptEngine) *Coordinator {
 	return &Coordinator{legacy: legacy, prompt: prompt}
 }
 
+// NewCoordinatorWithJailbreak 在协调器中接入本地防破甲检测。
+func NewCoordinatorWithJailbreak(legacy LegacyEngine, prompt PromptEngine, jailbreak JailbreakEngine) *Coordinator {
+	return &Coordinator{legacy: legacy, prompt: prompt, jailbreak: jailbreak}
+}
+
 func (c *Coordinator) Check(ctx context.Context, req Request) Decision {
 	if c == nil {
 		return allowDecision(nil, nil)
 	}
+	// 防破甲检测是纯本地的确定性规则，先于任何外部调用执行：命中即在上游拨号、
+	// 账号调度和计费之前拒绝，未命中时再走原有的内容审核与提示词审计链路。
+	verdict := c.checkJailbreak(ctx, req)
+	if verdict != nil && verdict.Kind == DecisionBlock {
+		return Decision{
+			Kind: DecisionBlock, HTTPStatus: http.StatusForbidden, ErrorCode: ErrorCodeJailbreakBlocked,
+			ClientMessage: JailbreakGuardBlockMessage, Jailbreak: verdict, AllowNextStage: false,
+		}
+	}
+	decision := c.checkPromptAudit(ctx, req)
+	if verdict != nil {
+		decision.Jailbreak = verdict
+	}
+	return decision
+}
+
+func (c *Coordinator) checkJailbreak(ctx context.Context, req Request) *JailbreakVerdict {
+	if c.jailbreak == nil {
+		return nil
+	}
+	return c.jailbreak.Evaluate(ctx, req)
+}
+
+func (c *Coordinator) checkPromptAudit(ctx context.Context, req Request) Decision {
 	mode := ModeOff
 	if c.prompt != nil {
 		mode = c.prompt.EffectiveMode()

@@ -213,6 +213,7 @@ export default {
     securityAudit: 'Security Audit',
     contentModeration: 'Content Moderation',
     promptAudit: 'Prompt Audit',
+    jailbreakGuard: 'Jailbreak Detection',
     auditLogs: 'Audit Logs',
   },
 

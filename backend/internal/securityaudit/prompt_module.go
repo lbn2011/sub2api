@@ -18,6 +18,10 @@ var ProviderSet = wire.NewSet(
 	wire.Bind(new(PromptEngine), new(*PromptService)),
 	wire.Bind(new(PromptAdminService), new(*PromptService)),
 	NewLegacyModerationAdapter,
-	NewCoordinator,
+	NewJailbreakGuard,
+	wire.Bind(new(JailbreakEngine), new(*JailbreakGuard)),
+	wire.Bind(new(JailbreakAdminService), new(*JailbreakGuard)),
+	NewCoordinatorWithJailbreak,
 	NewPromptAdminHandler,
+	NewJailbreakAdminHandler,
 )

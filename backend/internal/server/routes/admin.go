@@ -127,6 +127,9 @@ func RegisterAdminRoutes(
 		// 独立提示词输入审计
 		registerPromptAuditRoutes(admin, h)
 
+		// 防破甲（越狱）请求检测拦截
+		registerJailbreakGuardRoutes(admin, h)
+
 		// 邀请返利（专属用户管理）
 		registerAffiliateRoutes(admin, h)
 
@@ -148,6 +151,17 @@ func registerPromptAuditRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		promptAudit.POST("/events/batch-delete", h.Admin.PromptAudit.BatchDelete)
 		promptAudit.POST("/events/delete-preview", h.Admin.PromptAudit.DeletePreview)
 		promptAudit.POST("/events/delete-by-filter", h.Admin.PromptAudit.DeleteByFilter)
+	}
+}
+
+func registerJailbreakGuardRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	jailbreak := admin.Group("/jailbreak-guard")
+	{
+		jailbreak.GET("/config", h.Admin.Jailbreak.GetConfig)
+		jailbreak.PUT("/config", h.Admin.Jailbreak.UpdateConfig)
+		jailbreak.GET("/rules", h.Admin.Jailbreak.ListRules)
+		jailbreak.POST("/test", h.Admin.Jailbreak.Test)
+		jailbreak.GET("/runtime", h.Admin.Jailbreak.GetRuntime)
 	}
 }
 
