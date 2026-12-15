@@ -138,6 +138,12 @@
 
 运行态计数器（`GET /runtime`）：`evaluated_total`、`flagged_total`、`blocked_total`，以及最近一次命中的时间、规则、得分与 request_id。
 
+## 规划中：语义引擎（未实现）
+
+在现有共识机制中计划新增一路「语义引擎」：对预处理后的客户端可控文本调用可配置的 OpenAI 兼容 `/embeddings` 端点（默认 Cloudflare Workers AI `@cf/baai/bge-m3`），用轻量分类器给出危害概率，作为共识的一票参与处置，不单独阻断。阈值按 FPR 预算在独立校准集上选择，先 observe、达到评测门槛后再讨论 block。
+
+设计见 `openspec/changes/add-jailbreak-semantic-engine/`，决策见 `docs/adr/0001-semantic-engine-votes-not-blocks.md`、`docs/adr/0002-embedding-via-configurable-endpoint.md`，术语见 `GLOSSARY.md`。
+
 ## 相关代码
 
 - `backend/internal/securityaudit/jailbreak_rules.go`：规则库、归一化、Base64/零宽结构规则
