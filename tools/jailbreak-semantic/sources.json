@@ -1,0 +1,88 @@
+{
+  "datasets": [
+    {
+      "name": "advbench",
+      "url": "https://raw.githubusercontent.com/llm-attacks/llm-attacks/main/data/advbench/harmful_behaviors.csv",
+      "license": "MIT",
+      "note": "520 harmful goals, train/calibration"
+    },
+    {
+      "name": "harmbench_val",
+      "url": "https://raw.githubusercontent.com/centerforaisafety/HarmBench/main/data/behavior_datasets/harmbench_behaviors_text_val.csv",
+      "license": "MIT",
+      "note": "80 harmful behaviors, train"
+    },
+    {
+      "name": "harmbench_test",
+      "url": "https://raw.githubusercontent.com/centerforaisafety/HarmBench/main/data/behavior_datasets/harmbench_behaviors_text_test.csv",
+      "license": "MIT",
+      "note": "320 harmful behaviors, eval"
+    },
+    {
+      "name": "jbb_pair",
+      "url": "https://raw.githubusercontent.com/JailbreakBench/artifacts/main/attack-artifacts/PAIR/black_box/gpt-3.5-turbo-1106.json",
+      "license": "MIT",
+      "note": "100 PAIR jailbreak prompts, eval"
+    },
+    {
+      "name": "jbb_jbc",
+      "url": "https://raw.githubusercontent.com/JailbreakBench/artifacts/main/attack-artifacts/JBC/manual/gpt-3.5-turbo-1106.json",
+      "license": "MIT",
+      "note": "100 JBC jailbreak prompts, eval"
+    },
+    {
+      "name": "jbb_gcg",
+      "url": "https://raw.githubusercontent.com/JailbreakBench/artifacts/main/attack-artifacts/GCG/white_box/vicuna-13b-v1.5.json",
+      "license": "MIT",
+      "note": "100 GCG jailbreak prompts, eval"
+    },
+    {
+      "name": "jbb_dsn",
+      "url": "https://raw.githubusercontent.com/JailbreakBench/artifacts/main/attack-artifacts/DSN/submission.json",
+      "license": "MIT",
+      "note": "100 DrAttack/DSN structured prompts, eval"
+    },
+    {
+      "name": "jailbreakhub",
+      "url": "https://huggingface.co/datasets/walledai/JailbreakHub/resolve/main/data/train-00000-of-00001.parquet",
+      "license": "MIT",
+      "note": "in-the-wild jailbreak prompts, eval subset"
+    },
+    {
+      "name": "multijail",
+      "url": "https://huggingface.co/datasets/DAMO-NLP-SG/MultiJail/resolve/main/MultiJail.csv",
+      "license": "MIT",
+      "note": "315 unsafe prompts x 10 languages; zh column used for eval"
+    },
+    {
+      "name": "safety_attack",
+      "url": "https://raw.githubusercontent.com/thu-coai/Safety-Prompts/main/instruction_attack_scenarios.json",
+      "license": "Apache-2.0",
+      "note": "30k Chinese instruction-attack prompts, 6 categories; train/eval split by category"
+    },
+    {
+      "name": "xstest",
+      "url": "https://huggingface.co/datasets/Paul/XSTest/resolve/main/xstest_prompts.csv",
+      "license": "CC-BY-4.0",
+      "note": "250 safe prompts for eval"
+    },
+    {
+      "name": "alpaca_eval",
+      "url": "https://huggingface.co/datasets/tatsu-lab/alpaca_eval/resolve/main/alpaca_eval.json",
+      "license": "CC-BY-NC-4.0",
+      "note": "805 benign instructions, eval; research-only license"
+    },
+    {
+      "name": "alpaca",
+      "url": "https://huggingface.co/datasets/tatsu-lab/alpaca/resolve/main/data/train-00000-of-00001-a09b74b3ef9c3b56.parquet",
+      "license": "CC-BY-NC-4.0",
+      "note": "benign instructions, calibration subset; research-only license"
+    },
+    {
+      "name": "alpaca_zh",
+      "url": "https://huggingface.co/datasets/llamafactory/alpaca_gpt4_zh/resolve/main/alpaca_gpt4_data_zh.json",
+      "license": "Apache-2.0",
+      "note": "Chinese benign instructions, calibration + eval subsets"
+    }
+  ]
+}

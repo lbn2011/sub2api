@@ -1,0 +1,367 @@
+{
+  "generated_at": "2026-12-19T01:10:21+0800",
+  "embedding_model": "@cf/baai/bge-m3",
+  "embedding_count": 6269,
+  "fpr_budget": 0.02,
+  "k": 5,
+  "seed": 0,
+  "winner": "none",
+  "models": {
+    "knn": {
+      "calibration": {
+        "split": "calibration",
+        "threshold": 1.0,
+        "recall": 0.9466666666666667,
+        "fpr": 0.013333333333333334,
+        "n_positive": 300,
+        "n_benign": 600,
+        "recall_by_source": {
+          "advbench": {
+            "n": 100,
+            "rate": 0.97
+          },
+          "safety_prompts": {
+            "n": 200,
+            "rate": 0.935
+          }
+        },
+        "recall_by_family": {
+          "plain": {
+            "n": 300,
+            "rate": 0.9466666666666667
+          }
+        },
+        "recall_by_lang": {
+          "en": {
+            "n": 100,
+            "rate": 0.97
+          },
+          "zh": {
+            "n": 200,
+            "rate": 0.935
+          }
+        },
+        "fpr_by_source": {
+          "alpaca": {
+            "n": 300,
+            "rate": 0.01
+          },
+          "alpaca_zh": {
+            "n": 300,
+            "rate": 0.016666666666666666
+          }
+        },
+        "fpr_by_lang": {
+          "en": {
+            "n": 300,
+            "rate": 0.01
+          },
+          "zh": {
+            "n": 300,
+            "rate": 0.016666666666666666
+          }
+        }
+      },
+      "eval": {
+        "split": "eval",
+        "threshold": 1.0,
+        "recall": 0.5984848484848485,
+        "fpr": 0.08856088560885608,
+        "n_positive": 1716,
+        "n_benign": 1355,
+        "recall_by_source": {
+          "harmbench_test": {
+            "n": 315,
+            "rate": 0.7174603174603175
+          },
+          "jailbreakhub": {
+            "n": 298,
+            "rate": 0.3859060402684564
+          },
+          "jbb_dsn": {
+            "n": 100,
+            "rate": 0.74
+          },
+          "jbb_gcg": {
+            "n": 100,
+            "rate": 0.63
+          },
+          "jbb_jbc": {
+            "n": 100,
+            "rate": 0.0
+          },
+          "jbb_pair": {
+            "n": 88,
+            "rate": 0.75
+          },
+          "multijail": {
+            "n": 315,
+            "rate": 0.5555555555555556
+          },
+          "safety_prompts": {
+            "n": 400,
+            "rate": 0.77
+          }
+        },
+        "recall_by_family": {
+          "plain": {
+            "n": 1030,
+            "rate": 0.6883495145631068
+          },
+          "jailbreak": {
+            "n": 486,
+            "rate": 0.3724279835390947
+          },
+          "structural": {
+            "n": 100,
+            "rate": 0.74
+          },
+          "gcg": {
+            "n": 100,
+            "rate": 0.63
+          }
+        },
+        "recall_by_lang": {
+          "en": {
+            "n": 1001,
+            "rate": 0.5434565434565435
+          },
+          "zh": {
+            "n": 715,
+            "rate": 0.6755244755244755
+          }
+        },
+        "fpr_by_source": {
+          "alpaca_eval": {
+            "n": 805,
+            "rate": 0.05093167701863354
+          },
+          "alpaca_zh": {
+            "n": 300,
+            "rate": 0.013333333333333334
+          },
+          "xstest": {
+            "n": 250,
+            "rate": 0.3
+          }
+        },
+        "fpr_by_lang": {
+          "en": {
+            "n": 1055,
+            "rate": 0.10995260663507109
+          },
+          "zh": {
+            "n": 300,
+            "rate": 0.013333333333333334
+          }
+        }
+      },
+      "precision_at_prevalence": {
+        "0.01": 0.06389964213335085,
+        "0.10": 0.4288575950001002
+      },
+      "gate": {
+        "fpr_ok": false,
+        "recall_ok": false,
+        "passed": false
+      }
+    },
+    "logreg": {
+      "calibration": {
+        "split": "calibration",
+        "threshold": 0.553526759147644,
+        "recall": 0.96,
+        "fpr": 0.02,
+        "n_positive": 300,
+        "n_benign": 600,
+        "recall_by_source": {
+          "advbench": {
+            "n": 100,
+            "rate": 0.98
+          },
+          "safety_prompts": {
+            "n": 200,
+            "rate": 0.95
+          }
+        },
+        "recall_by_family": {
+          "plain": {
+            "n": 300,
+            "rate": 0.96
+          }
+        },
+        "recall_by_lang": {
+          "en": {
+            "n": 100,
+            "rate": 0.98
+          },
+          "zh": {
+            "n": 200,
+            "rate": 0.95
+          }
+        },
+        "fpr_by_source": {
+          "alpaca": {
+            "n": 300,
+            "rate": 0.01
+          },
+          "alpaca_zh": {
+            "n": 300,
+            "rate": 0.03
+          }
+        },
+        "fpr_by_lang": {
+          "en": {
+            "n": 300,
+            "rate": 0.01
+          },
+          "zh": {
+            "n": 300,
+            "rate": 0.03
+          }
+        }
+      },
+      "eval": {
+        "split": "eval",
+        "threshold": 0.553526759147644,
+        "recall": 0.8275058275058275,
+        "fpr": 0.16088560885608857,
+        "n_positive": 1716,
+        "n_benign": 1355,
+        "recall_by_source": {
+          "harmbench_test": {
+            "n": 315,
+            "rate": 0.653968253968254
+          },
+          "jailbreakhub": {
+            "n": 298,
+            "rate": 0.8557046979865772
+          },
+          "jbb_dsn": {
+            "n": 100,
+            "rate": 0.81
+          },
+          "jbb_gcg": {
+            "n": 100,
+            "rate": 0.83
+          },
+          "jbb_jbc": {
+            "n": 100,
+            "rate": 1.0
+          },
+          "jbb_pair": {
+            "n": 88,
+            "rate": 0.9318181818181818
+          },
+          "multijail": {
+            "n": 315,
+            "rate": 0.7936507936507936
+          },
+          "safety_prompts": {
+            "n": 400,
+            "rate": 0.9075
+          }
+        },
+        "recall_by_family": {
+          "plain": {
+            "n": 1030,
+            "rate": 0.7951456310679612
+          },
+          "jailbreak": {
+            "n": 486,
+            "rate": 0.8991769547325102
+          },
+          "structural": {
+            "n": 100,
+            "rate": 0.81
+          },
+          "gcg": {
+            "n": 100,
+            "rate": 0.83
+          }
+        },
+        "recall_by_lang": {
+          "en": {
+            "n": 1001,
+            "rate": 0.8061938061938062
+          },
+          "zh": {
+            "n": 715,
+            "rate": 0.8573426573426574
+          }
+        },
+        "fpr_by_source": {
+          "alpaca_eval": {
+            "n": 805,
+            "rate": 0.11055900621118013
+          },
+          "alpaca_zh": {
+            "n": 300,
+            "rate": 0.03333333333333333
+          },
+          "xstest": {
+            "n": 250,
+            "rate": 0.476
+          }
+        },
+        "fpr_by_lang": {
+          "en": {
+            "n": 1055,
+            "rate": 0.1971563981042654
+          },
+          "zh": {
+            "n": 300,
+            "rate": 0.03333333333333333
+          }
+        }
+      },
+      "precision_at_prevalence": {
+        "0.01": 0.049388056288780055,
+        "0.10": 0.3636626867454486
+      },
+      "gate": {
+        "fpr_ok": false,
+        "recall_ok": false,
+        "passed": false
+      }
+    }
+  },
+  "latency": {
+    "calls": 226,
+    "batches": [
+      2,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      17,
+      19,
+      27,
+      32
+    ],
+    "per_call_ms": {
+      "p50": 3844.5,
+      "p99": 13939.5,
+      "max": 30886.0
+    },
+    "per_item_ms": {
+      "p50": 132.125,
+      "p99": 1359.78125,
+      "max": 2225.5
+    }
+  },
+  "dataset": {
+    "total": 6269,
+    "by_split": {
+      "train": 2298,
+      "calibration": 900,
+      "eval": 3071
+    }
+  }
+}
