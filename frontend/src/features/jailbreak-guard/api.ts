@@ -1,23 +1,28 @@
 import { apiClient } from '@/api/client'
-import type {
-  JailbreakGuardConfig,
-  JailbreakGuardGroup,
-  JailbreakGuardRuntime,
-  JailbreakGuardUpdateRequest,
-  JailbreakRuleCatalog,
-  JailbreakTestResult,
+import {
+  DEFAULT_JAILBREAK_SEMANTIC_CONFIG,
+  type JailbreakGuardConfig,
+  type JailbreakGuardGroup,
+  type JailbreakGuardRuntime,
+  type JailbreakGuardUpdateRequest,
+  type JailbreakRuleCatalog,
+  type JailbreakTestResult,
 } from './types'
 
 const basePath = '/admin/jailbreak-guard'
 
+export function normalizeConfig(data: JailbreakGuardConfig): JailbreakGuardConfig {
+  return { ...data, semantic: { ...DEFAULT_JAILBREAK_SEMANTIC_CONFIG, ...data.semantic } }
+}
+
 export async function getConfig(): Promise<JailbreakGuardConfig> {
   const { data } = await apiClient.get<JailbreakGuardConfig>(`${basePath}/config`)
-  return data
+  return normalizeConfig(data)
 }
 
 export async function updateConfig(payload: JailbreakGuardUpdateRequest): Promise<JailbreakGuardConfig> {
   const { data } = await apiClient.put<JailbreakGuardConfig>(`${basePath}/config`, payload)
-  return data
+  return normalizeConfig(data)
 }
 
 export async function listRules(): Promise<JailbreakRuleCatalog> {

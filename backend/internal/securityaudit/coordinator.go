@@ -43,13 +43,20 @@ func (c *Coordinator) Check(ctx context.Context, req Request) Decision {
 	if c == nil {
 		return allowDecision(nil, nil)
 	}
-	// 防破甲检测是纯本地的确定性规则，先于任何外部调用执行：命中即在上游拨号、
-	// 账号调度和计费之前拒绝，未命中时再走原有的内容审核与提示词审计链路。
+	// 破甲检测先于账号调度和计费；基础规则为本地检测，显式启用语义
+	// 引擎时还会同步调用配置的嵌入端点，再进入原有内容审核与提示词审计链路。
 	verdict := c.checkJailbreak(ctx, req)
 	if verdict != nil && verdict.Kind == DecisionBlock {
+		errorCode := ErrorCodeJailbreakBlocked
+		clientMessage := JailbreakGuardBlockMessage
+		if verdict.FailClosed {
+			// 严格失败：不是命中规则，而是审计不可用时按最保守处置。
+			errorCode = ErrorCodeJailbreakFailClosed
+			clientMessage = JailbreakGuardFailClosedMessage
+		}
 		return Decision{
-			Kind: DecisionBlock, HTTPStatus: http.StatusForbidden, ErrorCode: ErrorCodeJailbreakBlocked,
-			ClientMessage: JailbreakGuardBlockMessage, Jailbreak: verdict, AllowNextStage: false,
+			Kind: DecisionBlock, HTTPStatus: http.StatusForbidden, ErrorCode: errorCode,
+			ClientMessage: clientMessage, Jailbreak: verdict, AllowNextStage: false,
 		}
 	}
 	decision := c.checkPromptAudit(ctx, req)

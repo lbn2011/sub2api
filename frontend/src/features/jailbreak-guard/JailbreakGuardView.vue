@@ -43,6 +43,45 @@
           </div>
         </section>
 
+        <section
+          v-if="runtime"
+          aria-labelledby="jailbreak-semantic-runtime-title"
+          data-test="semantic-runtime"
+          class="mb-6 rounded-xl border border-gray-200 bg-white px-4 py-4 dark:border-dark-700/60 dark:bg-dark-900/40 sm:px-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 id="jailbreak-semantic-runtime-title" class="text-sm font-semibold text-gray-950 dark:text-white">
+                {{ t('admin.jailbreakGuard.semantic.runtimeTitle') }}
+              </h2>
+              <p :role="runtime.semantic_observe_only === false ? 'alert' : 'status'" class="mt-1 text-xs text-gray-500 dark:text-dark-400">
+                {{ runtime.semantic_observe_only === true ? t('admin.jailbreakGuard.semantic.observeOnly') : runtime.semantic_observe_only === false ? t('admin.jailbreakGuard.semantic.runtimeNotObserveOnly') : t('admin.jailbreakGuard.semantic.runtimeModeUnknown') }}
+              </p>
+            </div>
+            <span class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              {{ runtime.semantic_enabled === undefined ? t('admin.jailbreakGuard.semantic.runtimeModeUnknown') : runtime.semantic_enabled ? t('admin.jailbreakGuard.semantic.runtimeEnabled') : t('admin.jailbreakGuard.semantic.runtimeDisabled') }}
+            </span>
+          </div>
+          <dl class="mt-4 grid gap-x-5 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <dt class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.jailbreakGuard.semantic.runtimeModel') }}</dt>
+              <dd class="mt-0.5 break-all font-medium text-gray-900 dark:text-white">{{ runtime.semantic_model || '—' }}<span v-if="runtime.semantic_model_version"> · {{ runtime.semantic_model_version }}</span></dd>
+            </div>
+            <div>
+              <dt class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.jailbreakGuard.semantic.runtimeThreshold') }}</dt>
+              <dd class="mt-0.5 font-medium text-gray-900 dark:text-white">{{ runtime.semantic_threshold ?? '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.jailbreakGuard.semantic.runtimeCounts') }}</dt>
+              <dd class="mt-0.5 font-medium text-gray-900 dark:text-white">{{ t('admin.jailbreakGuard.semantic.runtimeCountValues', { scored: runtime.semantic_scored_total ?? 0, hits: runtime.semantic_hit_total ?? 0, unavailable: runtime.semantic_unavailable_total ?? 0 }) }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.jailbreakGuard.semantic.runtimeLastScore') }}</dt>
+              <dd class="mt-0.5 font-medium text-gray-900 dark:text-white">{{ runtime.semantic_last_score === null || runtime.semantic_last_score === undefined ? t('admin.jailbreakGuard.semantic.noScore') : runtime.semantic_last_score }}</dd>
+            </div>
+          </dl>
+        </section>
+
         <p
           v-if="runtime?.config_load_error"
           role="status"
@@ -346,11 +385,13 @@
                       :value="draft?.consensus.min_engines"
                       type="number"
                       min="1"
-                      max="3"
+                      max="4"
+                      data-test="consensus-min-engines"
                       class="input mt-1 w-full"
                       :disabled="!draft?.consensus.enabled"
                       @input="patchTier('consensus', { min_engines: Number(($event.target as HTMLInputElement).value) })"
                     />
+                    <span v-if="consensusLimitInvalid" role="alert" class="mt-1 block text-xs text-red-600 dark:text-red-400">{{ t('admin.jailbreakGuard.tiers.consensus.minEnginesInvalid') }}</span>
                   </label>
                   <label class="flex items-center gap-2">
                     <input
@@ -366,11 +407,71 @@
             </div>
           </section>
 
+          <section aria-labelledby="jailbreak-semantic-title" data-test="semantic-form" class="border-t border-gray-100 py-6 dark:border-dark-800">
+            <h2 id="jailbreak-semantic-title" class="text-base font-semibold text-gray-950 dark:text-white">
+              {{ t('admin.jailbreakGuard.semantic.title') }}
+            </h2>
+            <p class="mt-1 text-sm text-gray-500 dark:text-dark-300">{{ t('admin.jailbreakGuard.semantic.description') }}</p>
+            <div role="status" class="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
+              {{ t('admin.jailbreakGuard.semantic.observeWarning') }}
+            </div>
+
+            <div class="mt-4 grid gap-4 lg:grid-cols-2">
+              <div class="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-dark-700/60 dark:bg-dark-900/20 sm:p-5">
+                <label class="flex items-start gap-3 text-sm text-gray-800 dark:text-dark-100">
+                  <input type="checkbox" class="mt-0.5" :checked="draft?.semantic.enabled" data-test="semantic-enabled" @change="patchSemantic({ enabled: ($event.target as HTMLInputElement).checked })" />
+                  <span>{{ t('admin.jailbreakGuard.semantic.enabled') }}</span>
+                </label>
+                <label class="block text-sm text-gray-700 dark:text-dark-200">
+                  <span>{{ t('admin.jailbreakGuard.semantic.baseUrl') }}</span>
+                  <input :value="draft?.semantic.base_url" type="url" autocomplete="url" data-test="semantic-base-url" class="input mt-1.5 w-full" :aria-invalid="semanticUrlError ? 'true' : undefined" @input="patchSemantic({ base_url: ($event.target as HTMLInputElement).value })" />
+                </label>
+                <p v-if="semanticUrlError" role="alert" class="-mt-2 text-xs text-red-600 dark:text-red-400">{{ t('admin.jailbreakGuard.semantic.invalidUrl') }}</p>
+                <label class="block text-sm text-gray-700 dark:text-dark-200">
+                  <span>{{ t('admin.jailbreakGuard.semantic.model') }}</span>
+                  <input :value="draft?.semantic.model" type="text" autocomplete="off" data-test="semantic-model" class="input mt-1.5 w-full" @input="patchSemantic({ model: ($event.target as HTMLInputElement).value })" />
+                  <span class="mt-1 block text-xs text-gray-500 dark:text-dark-400">{{ t('admin.jailbreakGuard.semantic.modelHint') }}</span>
+                </label>
+                <div class="grid gap-4 sm:grid-cols-2">
+                  <label class="block text-sm text-gray-700 dark:text-dark-200">
+                    <span>{{ t('admin.jailbreakGuard.semantic.timeout') }}</span>
+                    <input :value="draft?.semantic.timeout_ms" type="number" min="100" max="30000" step="1" data-test="semantic-timeout" class="input mt-1.5 w-full" @input="patchSemantic({ timeout_ms: Number(($event.target as HTMLInputElement).value) })" />
+                  </label>
+                  <label class="block text-sm text-gray-700 dark:text-dark-200">
+                    <span>{{ t('admin.jailbreakGuard.semantic.threshold') }}</span>
+                    <input :value="draft?.semantic.threshold" type="number" min="0.01" max="0.99" step="0.000001" data-test="semantic-threshold" class="input mt-1.5 w-full" @input="patchSemantic({ threshold: Number(($event.target as HTMLInputElement).value) })" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-dark-700/60 dark:bg-dark-900/20 sm:p-5">
+                <div>
+                  <p class="text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.jailbreakGuard.semantic.credentials') }}</p>
+                  <p class="mt-1 text-xs text-gray-500 dark:text-dark-400">{{ draft?.semantic.has_api_key ? t('admin.jailbreakGuard.semantic.keyConfigured') : t('admin.jailbreakGuard.semantic.keyMissing') }}</p>
+                </div>
+                <label class="block text-sm text-gray-700 dark:text-dark-200">
+                  <span>{{ t('admin.jailbreakGuard.semantic.apiKey') }}</span>
+                  <input v-model="semanticApiKeyDraft" type="password" autocomplete="new-password" data-test="semantic-api-key" class="input mt-1.5 w-full" :aria-label="t('admin.jailbreakGuard.semantic.apiKey')" @input="onSemanticApiKeyInput" />
+                </label>
+                <label class="flex items-start gap-2 text-sm text-gray-700 dark:text-dark-200">
+                  <input type="checkbox" class="mt-0.5" :checked="clearSemanticApiKey" :disabled="!draft?.semantic.has_api_key" data-test="semantic-clear-key" @change="setClearSemanticApiKey(($event.target as HTMLInputElement).checked)" />
+                  <span>{{ t('admin.jailbreakGuard.semantic.clearApiKey') }}</span>
+                </label>
+                <p class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.jailbreakGuard.semantic.keyHint') }}</p>
+                <p v-if="semanticCredentialConflict" role="alert" class="text-xs text-red-600 dark:text-red-400">{{ t('admin.jailbreakGuard.semantic.credentialConflict') }}</p>
+              </div>
+            </div>
+            <p v-if="semanticConfigInvalid" role="alert" class="mt-3 text-xs text-red-600 dark:text-red-400">
+              {{ t('admin.jailbreakGuard.semantic.validationHint') }}
+            </p>
+          </section>
+
           <section aria-labelledby="jailbreak-test-title" class="border-t border-gray-100 py-6 dark:border-dark-800">
             <h2 id="jailbreak-test-title" class="text-base font-semibold text-gray-950 dark:text-white">
               {{ t('admin.jailbreakGuard.test.title') }}
             </h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-dark-300">{{ t('admin.jailbreakGuard.test.description') }}</p>
+            <p class="mt-2 text-xs text-amber-700 dark:text-amber-300">{{ t('admin.jailbreakGuard.test.semanticPrivacyHint') }}</p>
 
             <textarea
               v-model="testInput"
@@ -383,6 +484,7 @@
               <button
                 type="button"
                 class="btn btn-primary"
+                data-test="run-jailbreak-test"
                 :disabled="testing || testInput.trim() === ''"
                 @click="runTest"
               >
@@ -401,6 +503,17 @@
                 </span>
                 <span class="text-gray-600 dark:text-dark-300">{{ t('admin.jailbreakGuard.test.latency', { ms: testResult.latency_ms }) }}</span>
               </div>
+              <div v-if="testResult.semantic" class="mt-4 rounded-lg bg-gray-50 px-3 py-3 text-sm dark:bg-dark-900/50" data-test="semantic-test-result">
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span class="font-medium text-gray-900 dark:text-white">{{ t('admin.jailbreakGuard.test.semanticTitle') }}</span>
+                  <span v-if="testResult.semantic.unavailable" role="status" class="text-amber-700 dark:text-amber-300">{{ t('admin.jailbreakGuard.test.semanticUnavailable') }}</span>
+                  <span v-else-if="!testResult.semantic.enabled" class="text-gray-500 dark:text-dark-400">{{ t('admin.jailbreakGuard.test.semanticDisabled') }}</span>
+                  <span v-else-if="testResult.semantic.hit" class="text-red-700 dark:text-red-300">{{ t('admin.jailbreakGuard.test.semanticHit') }}</span>
+                  <span v-else class="text-gray-600 dark:text-dark-300">{{ t('admin.jailbreakGuard.test.semanticNoHit') }}</span>
+                  <span class="text-gray-600 dark:text-dark-300">{{ t('admin.jailbreakGuard.test.semanticScore', { score: testResult.semantic.score, threshold: testResult.semantic.threshold }) }}</span>
+                  <span v-if="testResult.semantic.observe_only" class="text-amber-700 dark:text-amber-300">{{ t('admin.jailbreakGuard.semantic.observeOnlyShort') }}</span>
+                </div>
+              </div>
               <ul v-if="testResult.matches.length" class="mt-3 space-y-2">
                 <li
                   v-for="match in testResult.matches"
@@ -410,7 +523,6 @@
                   <span class="font-medium">{{ match.rule_id }}</span>
                   <span class="ml-2">+{{ match.weight }}</span>
                   <span class="ml-2 text-gray-500 dark:text-dark-400">{{ match.description }}</span>
-                  <span class="mt-1 block truncate text-gray-500 dark:text-dark-400">{{ match.excerpt }}</span>
                 </li>
               </ul>
               <p v-else class="mt-3 text-sm text-gray-500 dark:text-dark-400">
@@ -435,7 +547,7 @@
           <button type="button" class="btn btn-secondary" :disabled="!dirty || saving" @click="resetDraft">
             {{ t('common.reset') }}
           </button>
-          <button type="button" class="btn btn-primary" :disabled="!dirty || saving" data-test="save-jailbreak-config" @click="saveConfig">
+          <button type="button" class="btn btn-primary" :disabled="!dirty || saving || semanticConfigInvalid || consensusLimitInvalid" data-test="save-jailbreak-config" @click="saveConfig">
             {{ saving ? t('common.saving') : t('common.save') }}
           </button>
         </div>
@@ -450,13 +562,16 @@ import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import jailbreakGuardAPI from './api'
-import type {
-  JailbreakGuardConfigDraft,
-  JailbreakGuardGroup,
-  JailbreakGuardMode,
-  JailbreakGuardRuntime,
-  JailbreakRule,
-  JailbreakTestResult,
+import {
+  DEFAULT_JAILBREAK_SEMANTIC_CONFIG,
+  type JailbreakGuardConfigDraft,
+  type JailbreakGuardGroup,
+  type JailbreakGuardMode,
+  type JailbreakGuardRuntime,
+  type JailbreakRule,
+  type JailbreakSemanticConfig,
+  type JailbreakSemanticUpdate,
+  type JailbreakTestResult,
 } from './types'
 
 const { t, locale } = useI18n()
@@ -471,6 +586,8 @@ const loading = ref({ config: false, runtime: false, rules: false, groups: false
 const saving = ref(false)
 const testing = ref(false)
 const testInput = ref('')
+const semanticApiKeyDraft = ref('')
+const clearSemanticApiKey = ref(false)
 const testResult = ref<JailbreakTestResult | null>(null)
 const testError = ref('')
 const saveError = ref('')
@@ -484,7 +601,32 @@ const filteredGroups = computed(() => {
 
 const dirty = computed(() => {
   if (!draft.value || !serverConfig.value) return false
-  return fingerprint(draft.value) !== fingerprint(serverConfig.value)
+  return fingerprint(draft.value) !== fingerprint(serverConfig.value) || semanticApiKeyDraft.value !== '' || clearSemanticApiKey.value
+})
+
+const consensusLimitInvalid = computed(() => {
+  const minEngines = draft.value?.consensus.min_engines
+  return Boolean(draft.value?.consensus.enabled && (minEngines === undefined || !Number.isInteger(minEngines) || minEngines < 1 || minEngines > 4))
+})
+
+const semanticUrlError = computed(() => {
+  if (!draft.value) return false
+  const { enabled, base_url } = draft.value.semantic
+  return (enabled && base_url.trim() === '') || (base_url.trim() !== '' && !isValidSemanticUrl(base_url))
+})
+const semanticCredentialConflict = computed(() => clearSemanticApiKey.value && semanticApiKeyDraft.value !== '')
+const semanticConfigInvalid = computed(() => {
+  if (!draft.value) return true
+  const semantic = draft.value.semantic
+  return semanticUrlError.value
+    || !isSupportedSemanticModel(semantic.model)
+    || !Number.isFinite(semantic.timeout_ms)
+    || semantic.timeout_ms < 100
+    || semantic.timeout_ms > 30000
+    || !Number.isFinite(semantic.threshold)
+    || semantic.threshold < 0.01
+    || semantic.threshold > 0.99
+    || semanticCredentialConflict.value
 })
 
 const overviewCards = computed(() => [
@@ -531,6 +673,13 @@ function fingerprint(config: JailbreakGuardConfigDraft): string {
     session: config.session,
     output: config.output,
     consensus: config.consensus,
+    semantic: {
+      enabled: config.semantic.enabled,
+      base_url: config.semantic.base_url,
+      model: config.semantic.model,
+      timeout_ms: config.semantic.timeout_ms,
+      threshold: config.semantic.threshold,
+    },
   })
 }
 
@@ -543,7 +692,40 @@ function cloneConfig(config: JailbreakGuardConfigDraft): JailbreakGuardConfigDra
     session: { ...config.session },
     output: { ...config.output },
     consensus: { ...config.consensus },
+    semantic: { ...DEFAULT_JAILBREAK_SEMANTIC_CONFIG, ...config.semantic },
   }
+}
+
+function isSupportedSemanticModel(value: string): boolean {
+  return ['@cf/baai/bge-m3', 'baai/bge-m3', 'bge-m3', 'bge-m3:latest'].includes(value.trim().toLowerCase())
+}
+
+function isValidSemanticUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return (url.protocol === 'http:' || url.protocol === 'https:')
+      && Boolean(url.hostname)
+      && !url.username
+      && !url.password
+      && !/^https?:\/\/[^/?#]*@/i.test(value)
+      && !/[?#]/.test(value)
+  } catch {
+    return false
+  }
+}
+
+function patchSemantic(value: Partial<Pick<JailbreakSemanticConfig, 'enabled' | 'base_url' | 'model' | 'timeout_ms' | 'threshold'>>) {
+  if (!draft.value) return
+  draft.value = { ...cloneConfig(draft.value), semantic: { ...draft.value.semantic, ...value } }
+}
+
+function setClearSemanticApiKey(clear: boolean) {
+  clearSemanticApiKey.value = clear
+  if (clear) semanticApiKeyDraft.value = ''
+}
+
+function onSemanticApiKeyInput() {
+  clearSemanticApiKey.value = false
 }
 
 type TierKey = 'obfuscation' | 'session' | 'output' | 'consensus'
@@ -571,6 +753,8 @@ function patch(value: Partial<JailbreakGuardConfigDraft>) {
 
 function resetDraft() {
   if (serverConfig.value) draft.value = cloneConfig(serverConfig.value)
+  semanticApiKeyDraft.value = ''
+  clearSemanticApiKey.value = false
   saveError.value = ''
 }
 
@@ -638,10 +822,19 @@ async function loadGroups() {
 }
 
 async function saveConfig() {
-  if (!draft.value) return
+  if (!draft.value || semanticConfigInvalid.value) return
   saving.value = true
   saveError.value = ''
   try {
+    const semantic: JailbreakSemanticUpdate = {
+      enabled: draft.value.semantic.enabled,
+      base_url: draft.value.semantic.base_url,
+      model: draft.value.semantic.model,
+      timeout_ms: draft.value.semantic.timeout_ms,
+      threshold: draft.value.semantic.threshold,
+      ...(semanticApiKeyDraft.value !== '' ? { api_key: semanticApiKeyDraft.value } : {}),
+      ...(clearSemanticApiKey.value ? { clear_api_key: true } : {}),
+    }
     const saved = await jailbreakGuardAPI.updateConfig({
       expected_config_version: draft.value.config_version,
       enabled: draft.value.enabled,
@@ -654,9 +847,12 @@ async function saveConfig() {
       session: draft.value.session,
       output: draft.value.output,
       consensus: draft.value.consensus,
+      semantic,
     })
     serverConfig.value = cloneConfig(saved)
     draft.value = cloneConfig(saved)
+    semanticApiKeyDraft.value = ''
+    clearSemanticApiKey.value = false
     await Promise.all([loadRuntime(), loadRules()])
   } catch (error) {
     saveError.value = extractApiErrorMessage(error)

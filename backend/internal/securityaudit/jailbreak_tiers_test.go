@@ -410,7 +410,7 @@ func TestJailbreakConsensusFailClosed(t *testing.T) {
 	closed := newJailbreakConsensus(votes, jailbreakConsensusConfig{Enabled: true, MinEngines: 2, FailClosed: true}, true)
 	require.True(t, jailbreakConsensusBlocked(closed), "fail-closed：审计不可用时拒绝")
 	require.Equal(t, "rule=0", jailbreakConsensusSummary(closed))
-	require.Equal(t, 3, jailbreakConsensusEngineCount())
+	require.Equal(t, 4, jailbreakConsensusEngineCount())
 }
 
 func TestJailbreakGuardConsensusRequiresTwoEngines(t *testing.T) {
@@ -502,6 +502,7 @@ func TestJailbreakGuardSaveConfigPersistsTiers(t *testing.T) {
 		ExpectedConfigVersion: 1, Enabled: true, Mode: JailbreakGuardModeBlock, Threshold: 60, AllGroups: true,
 		Obfuscation: &jailbreakObfuscationConfig{Enabled: true, Homoglyph: true, CrossMessage: true},
 		Output:      &jailbreakOutputConfig{Enabled: true, ComplianceMarkers: true, SystemPromptEcho: true},
+		Session:     &jailbreakSessionConfig{Enabled: true, CumulativeThreshold: 120},
 		Consensus:   &jailbreakConsensusConfig{Enabled: true, MinEngines: 2},
 	}, 42)
 	require.NoError(t, err)

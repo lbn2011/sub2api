@@ -30,6 +30,8 @@ describe('Jailbreak Guard integration surface', () => {
   it('keeps the locale trees symmetric and names every operational control', () => {
     expect(Object.keys(zh.admin.jailbreakGuard)).toEqual(Object.keys(en.admin.jailbreakGuard))
     expect(Object.keys(zh.admin.jailbreakGuard.policy)).toEqual(Object.keys(en.admin.jailbreakGuard.policy))
+    expect(Object.keys(zh.admin.jailbreakGuard.semantic)).toEqual(Object.keys(en.admin.jailbreakGuard.semantic))
+    expect(Object.keys(zh.admin.jailbreakGuard.test)).toEqual(Object.keys(en.admin.jailbreakGuard.test))
     expect(zh.nav.jailbreakGuard).toBeTruthy()
     expect(en.nav.jailbreakGuard).toBeTruthy()
 

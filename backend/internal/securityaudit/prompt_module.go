@@ -20,7 +20,7 @@ var ProviderSet = wire.NewSet(
 	NewLegacyModerationAdapter,
 	NewRedisJailbreakSessionStore,
 	wire.Bind(new(JailbreakSessionStore), new(*RedisJailbreakSessionStore)),
-	NewJailbreakGuardWithSessionStore,
+	NewJailbreakGuardWithSessionStoreAndEncryptor,
 	wire.Bind(new(JailbreakEngine), new(*JailbreakGuard)),
 	wire.Bind(new(JailbreakAdminService), new(*JailbreakGuard)),
 	NewCoordinatorWithJailbreak,

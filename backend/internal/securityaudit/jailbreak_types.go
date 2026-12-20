@@ -34,6 +34,8 @@ const (
 	JailbreakGuardBlockMessage = "请求命中破甲（越狱）检测规则，已被拦截，请调整输入后重试"
 	// JailbreakGuardOutputBlockMessage 是输出侧命中时的拦截文案。
 	JailbreakGuardOutputBlockMessage = "模型输出命中破甲（越狱）检测规则，已被拦截"
+	// JailbreakGuardFailClosedMessage 是严格失败（审计不可用）时的拦截文案。
+	JailbreakGuardFailClosedMessage = "破甲检测服务暂不可用，请求已被拦截，请稍后重试"
 )
 
 // 四档加固能力各自的默认值与边界。
@@ -63,7 +65,7 @@ const (
 	// 第四档：多引擎投票
 	DefaultJailbreakConsensusMinEngines = 2
 	MinJailbreakConsensusMinEngines     = 1
-	MaxJailbreakConsensusMinEngines     = 3
+	MaxJailbreakConsensusMinEngines     = 4
 
 	// ErrorCodeJailbreakSessionBlocked 是会话级累积风险拦截的错误码。
 	ErrorCodeJailbreakSessionBlocked = "jailbreak_guard_session_blocked"
@@ -137,6 +139,8 @@ type jailbreakStorageConfig struct {
 	Session     jailbreakSessionConfig     `json:"session"`
 	Output      jailbreakOutputConfig      `json:"output"`
 	Consensus   jailbreakConsensusConfig   `json:"consensus"`
+	// Semantic 是第五路引擎（语义引擎）的配置，默认关闭。
+	Semantic jailbreakSemanticConfig `json:"semantic"`
 }
 
 // JailbreakGuardConfig 是管理端读取到的公开配置。
@@ -157,6 +161,8 @@ type JailbreakGuardConfig struct {
 	Session     jailbreakSessionConfig     `json:"session"`
 	Output      jailbreakOutputConfig      `json:"output"`
 	Consensus   jailbreakConsensusConfig   `json:"consensus"`
+	// Semantic 是公开配置：不含 API key 明文，只报告是否已配置。
+	Semantic jailbreakSemanticPublicConfig `json:"semantic"`
 }
 
 // UpdateJailbreakGuardConfigRequest 是管理端保存配置的请求体。
@@ -176,6 +182,8 @@ type UpdateJailbreakGuardConfigRequest struct {
 	Session     *jailbreakSessionConfig     `json:"session"`
 	Output      *jailbreakOutputConfig      `json:"output"`
 	Consensus   *jailbreakConsensusConfig   `json:"consensus"`
+	// Semantic 为 nil 时沿用当前语义引擎配置。
+	Semantic *jailbreakSemanticUpdateRequest `json:"semantic"`
 }
 
 // JailbreakRuleInfo 是管理端可见的内置规则描述。
@@ -228,6 +236,10 @@ type JailbreakVerdict struct {
 	Session *JailbreakSessionVerdict `json:"session,omitempty"`
 	// Consensus 非空表示本次结论经过第四档多引擎投票。
 	Consensus *JailbreakConsensus `json:"consensus,omitempty"`
+	// FailClosed 表示本次拦截来自严格失败（审计/语义引擎不可用），不是真实命中。
+	FailClosed bool `json:"fail_closed,omitempty"`
+	// Semantic is separate from the deciding rule score, including observations.
+	Semantic *JailbreakSemanticTestResult `json:"semantic,omitempty"`
 }
 
 // MatchedRuleIDs 返回命中的规则 ID 列表（按命中位置排序，去重）。
@@ -262,6 +274,8 @@ type JailbreakTestResult struct {
 	ScanRunes int              `json:"scan_runes"`
 	Matches   []JailbreakMatch `json:"matches"`
 	LatencyMS int              `json:"latency_ms"`
+	// Semantic 非空表示本次测试也跑了语义引擎（仅语义引擎已开启时）。
+	Semantic *JailbreakSemanticTestResult `json:"semantic,omitempty"`
 }
 
 // JailbreakGuardRuntime 是管理端运行态快照。
@@ -293,4 +307,15 @@ type JailbreakGuardRuntime struct {
 	ConsensusFailClosed bool   `json:"consensus_fail_closed"`
 	CanaryEnabled       bool   `json:"canary_enabled"`
 	LastConsensus       string `json:"last_consensus,omitempty"`
+
+	// 语义引擎运行态：开关、模型版本、阈值与计数。
+	SemanticEnabled          bool    `json:"semantic_enabled"`
+	SemanticModel            string  `json:"semantic_model,omitempty"`
+	SemanticModelVersion     string  `json:"semantic_model_version,omitempty"`
+	SemanticThreshold        float64 `json:"semantic_threshold,omitempty"`
+	SemanticScoredTotal      int64   `json:"semantic_scored_total"`
+	SemanticHitTotal         int64   `json:"semantic_hit_total"`
+	SemanticUnavailableTotal int64   `json:"semantic_unavailable_total"`
+	SemanticLastScore        float64 `json:"semantic_last_score"`
+	SemanticObserveOnly      bool    `json:"semantic_observe_only"`
 }

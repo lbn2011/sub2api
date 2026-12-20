@@ -33,6 +33,36 @@ export interface JailbreakConsensusConfig {
   fail_closed: boolean
 }
 
+export interface JailbreakSemanticConfig {
+  enabled: boolean
+  base_url: string
+  model: string
+  timeout_ms: number
+  threshold: number
+  has_api_key: boolean
+  observe_only: boolean
+}
+
+export const DEFAULT_JAILBREAK_SEMANTIC_CONFIG: JailbreakSemanticConfig = {
+  enabled: false,
+  base_url: '',
+  model: '@cf/baai/bge-m3',
+  timeout_ms: 3000,
+  threshold: 0.553527,
+  has_api_key: false,
+  observe_only: true,
+}
+
+export interface JailbreakSemanticUpdate {
+  enabled: boolean
+  base_url: string
+  model: string
+  timeout_ms: number
+  threshold: number
+  api_key?: string
+  clear_api_key?: boolean
+}
+
 export interface JailbreakGuardConfig {
   enabled: boolean
   mode: JailbreakGuardMode
@@ -49,6 +79,7 @@ export interface JailbreakGuardConfig {
   session: JailbreakSessionConfig
   output: JailbreakOutputConfig
   consensus: JailbreakConsensusConfig
+  semantic: JailbreakSemanticConfig
 }
 
 export interface JailbreakGuardConfigDraft extends JailbreakGuardConfig {}
@@ -65,6 +96,7 @@ export interface JailbreakGuardUpdateRequest {
   session: JailbreakSessionConfig
   output: JailbreakOutputConfig
   consensus: JailbreakConsensusConfig
+  semantic: JailbreakSemanticUpdate
 }
 
 export interface JailbreakRule {
@@ -90,6 +122,16 @@ export interface JailbreakMatch {
   end_rune: number
 }
 
+export interface JailbreakSemanticTestResult {
+  enabled: boolean
+  hit: boolean
+  score: number
+  threshold: number
+  unavailable: boolean
+  detail?: string
+  observe_only: boolean
+}
+
 export interface JailbreakTestResult {
   kind: JailbreakDecision
   action: JailbreakDecision
@@ -99,6 +141,7 @@ export interface JailbreakTestResult {
   scan_runes: number
   matches: JailbreakMatch[]
   latency_ms: number
+  semantic?: JailbreakSemanticTestResult
 }
 
 export interface JailbreakGuardRuntime {
@@ -127,6 +170,15 @@ export interface JailbreakGuardRuntime {
   consensus_fail_closed: boolean
   canary_enabled: boolean
   last_consensus?: string
+  semantic_enabled?: boolean
+  semantic_model?: string
+  semantic_model_version?: string
+  semantic_threshold?: number
+  semantic_scored_total?: number
+  semantic_hit_total?: number
+  semantic_unavailable_total?: number
+  semantic_last_score?: number | null
+  semantic_observe_only?: boolean
 }
 
 export interface JailbreakGuardGroup {

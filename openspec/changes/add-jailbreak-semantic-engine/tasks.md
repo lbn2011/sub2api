@@ -1,3 +1,7 @@
+## 当前状态（2026-12-21）
+
+离线 pilot 已完成但未达到阻断门槛，见 `tools/jailbreak-semantic/reports/report.md`。本轮 Go/前端观察版与专用测试已编写或在集成中，**尚未在笔记本执行验证**，不能把源码存在视为回归通过。SSH 连接失败及未运行范围记录在 `docs/testing/2026-12-21-semantic-validation.md`。未部署、未批准语义参与阻断；未通过验证的实现任务继续保持未勾选。
+
 ## 1. 离线评测
 
 - [ ] 1.1 新建 `tools/jailbreak-semantic/`（Python，独立 venv，不进入生产构建）；写入数据清单 manifest（来源 URL、SHA256、许可证）
@@ -20,4 +24,4 @@
 
 - [ ] 3.1 observe 部署，收集真实良性流量样本与延迟
 - [ ] 3.2 复评 FPR / recall / P99，满足门槛后再讨论 block
-- [ ] 3.3 更新 `docs/JAILBREAK_GUARD.md` 与运行手册（数据流向、端点配置、开关）
+- [x] 3.3 更新 `docs/JAILBREAK_GUARD.md` 与运行手册（数据流向、端点配置、开关；仅完成文档，不代表批准上线）

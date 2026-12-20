@@ -287,7 +287,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	promptService := securityaudit.NewPromptService(configManager, postgreSQLRepository, redisPayloadStore, openAICompatibleScanner, atomicMetrics)
 	promptAdminHandler := securityaudit.NewPromptAdminHandler(promptService)
 	jailbreakSessionStore := securityaudit.NewRedisJailbreakSessionStore(redisClient)
-	jailbreakGuard := securityaudit.NewJailbreakGuardWithSessionStore(settingRepository, jailbreakSessionStore)
+	jailbreakGuard := securityaudit.NewJailbreakGuardWithSessionStoreAndEncryptor(settingRepository, jailbreakSessionStore, secretEncryptor, configConfig)
 	jailbreakAdminHandler := securityaudit.NewJailbreakAdminHandler(jailbreakGuard)
 	paymentHandler := admin.NewPaymentHandler(paymentService, paymentConfigService)
 	affiliateHandler := admin.NewAffiliateHandler(affiliateService, adminService)

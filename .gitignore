@@ -139,6 +139,9 @@ docs/*
 !docs/adr/
 !docs/adr/*.md
 !docs/agent-resource-safety.md
+!docs/testing/
+docs/testing/*
+!docs/testing/2026-12-21-semantic-validation.md
 !docs/moego-json-batching.md
 !docs/admin-api-keys.md
 !docs/mcp.md
@@ -174,3 +177,4 @@ issues/
 
 # 破甲语义引擎调研的本地临时数据（用户提供的提示词样本，不入库）
 .paper-tmp/
+.paper-private/

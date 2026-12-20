@@ -22,6 +22,20 @@ describe('Jailbreak Guard API', () => {
     expect(client.get).toHaveBeenCalledWith('/admin/jailbreak-guard/rules')
   })
 
+  it('fills safe semantic defaults when an older server omits semantic config', async () => {
+    client.get.mockResolvedValue({ data: { config_version: 1 } })
+    const config = await jailbreakGuardAPI.getConfig()
+    expect(config.semantic).toEqual({
+      enabled: false,
+      base_url: '',
+      model: '@cf/baai/bge-m3',
+      timeout_ms: 3000,
+      threshold: 0.553527,
+      has_api_key: false,
+      observe_only: true,
+    })
+  })
+
   it('sends the expected config version on save', async () => {
     client.put.mockResolvedValue({ data: { config_version: 3 } })
     await jailbreakGuardAPI.updateConfig({
@@ -45,6 +59,7 @@ describe('Jailbreak Guard API', () => {
         canary: false, max_scan_runes: 8000,
       },
       consensus: { enabled: false, min_engines: 2, fail_closed: false },
+      semantic: { enabled: true, base_url: 'https://semantic.example/api', model: '@cf/baai/bge-m3', timeout_ms: 3000, threshold: 0.553527 },
     })
     expect(client.put).toHaveBeenCalledWith('/admin/jailbreak-guard/config', expect.objectContaining({
       expected_config_version: 2,

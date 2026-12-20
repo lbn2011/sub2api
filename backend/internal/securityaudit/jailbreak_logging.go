@@ -17,12 +17,13 @@ const (
 	EventJailbreakMatched          = "jailbreak_guard.matched"
 	// EventJailbreakOutputMatched 是输出侧检测命中事件（第三档）。
 	EventJailbreakOutputMatched = "jailbreak_guard.output_matched"
+	EventJailbreakSemanticEvaluated = "jailbreak_guard.semantic_evaluated"
 )
 
 var knownJailbreakLogEvents = map[string]struct{}{
 	EventJailbreakConfigUpdated: {}, EventJailbreakConfigLoadFailed: {},
 	EventJailbreakModeChanged: {}, EventJailbreakMatched: {},
-	EventJailbreakOutputMatched: {},
+	EventJailbreakOutputMatched: {}, EventJailbreakSemanticEvaluated: {},
 }
 
 var allowedJailbreakLogFields = map[string]struct{}{
@@ -31,6 +32,7 @@ var allowedJailbreakLogFields = map[string]struct{}{
 	"mode": {}, "previous_mode": {}, "enabled": {}, "all_groups": {}, "threshold": {},
 	"score": {}, "rule_count": {}, "matched_rules": {}, "disabled_rule_count": {},
 	"latency_ms": {}, "error_code": {}, "error_kind": {}, "status": {},
+	"consensus": {}, "hit": {}, "unavailable": {}, "observe_only": {},
 }
 
 func LogJailbreakInfo(event string, fields map[string]any) {

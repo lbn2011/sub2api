@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"net/http"
 	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
@@ -18,7 +21,7 @@ import (
 // JailbreakGuard 是防破甲（越狱）检测拦截引擎。
 //
 // 它与 Prompt Audit 的差别在于：
-//   - 完全本地、确定性规则，不调用外部模型，不产生网络开销，可在网关主链路上同步执行；
+//   - 基础规则完全本地；显式启用语义引擎时会同步调用管理员配置的嵌入端点；
 //   - 默认关闭，未配置时对所有请求零影响；
 //   - 只在请求进入上游之前做前置拦截（block）或仅记录（observe）。
 //
@@ -50,6 +53,17 @@ type JailbreakGuard struct {
 	outputBlocked atomic.Int64
 	outputScanned atomic.Int64
 
+	// 语义引擎：客户端与不可变分类器可在测试中注入，生产使用内嵌产物。
+	encryptor               service.SecretEncryptor
+	encryptionKeyConfigured bool
+	semanticHTTPClient      *http.Client
+	semanticModel           *jailbreakSemanticModel
+	semanticScored          atomic.Int64
+	semanticHits            atomic.Int64
+	semanticUnavailable     atomic.Int64
+	// semanticLastScore 保存最近一次语义概率 ×1000（int64，避免用浮点原子）。
+	semanticLastScore atomic.Int64
+
 	lastMu sync.RWMutex
 	last   jailbreakLastMatch
 }
@@ -68,7 +82,7 @@ type jailbreakLastMatch struct {
 // NewJailbreakGuardWithSessionStore 注入 Redis 实现，否则各实例的风险窗口
 // 不会汇总（Runtime() 会通过 session_backend 暴露当前后端）。
 func NewJailbreakGuard(settings service.SettingRepository) *JailbreakGuard {
-	return &JailbreakGuard{settings: settings, clock: realClock{}}
+	return &JailbreakGuard{settings: settings, clock: realClock{}, storage: DefaultJailbreakStorageConfig()}
 }
 
 // NewJailbreakGuardWithSessionStore 注入自定义会话存储（通常是 Redis）。
@@ -81,6 +95,15 @@ func NewJailbreakGuardWithSessionStore(settings service.SettingRepository, store
 	return guard
 }
 
+// NewJailbreakGuardWithSessionStoreAndEncryptor 在会话存储之外再注入凭据加解密器，
+// 供语义引擎保存 / 解密嵌入端点的 API key 密文（wire 使用这个构造函数）。
+func NewJailbreakGuardWithSessionStoreAndEncryptor(settings service.SettingRepository, store JailbreakSessionStore, encryptor service.SecretEncryptor, cfg *config.Config) *JailbreakGuard {
+	guard := NewJailbreakGuardWithSessionStore(settings, store)
+	guard.encryptor = encryptor
+	guard.encryptionKeyConfigured = cfg != nil && cfg.Totp.EncryptionKeyConfigured
+	return guard
+}
+
 // DefaultJailbreakStorageConfig 是未配置时的默认值：关闭、阻断模式、默认阈值、全部分组。
 func DefaultJailbreakStorageConfig() jailbreakStorageConfig {
 	return jailbreakStorageConfig{
@@ -89,6 +112,7 @@ func DefaultJailbreakStorageConfig() jailbreakStorageConfig {
 		Threshold:     DefaultJailbreakThreshold,
 		AllGroups:     true,
 		ConfigVersion: 1,
+		Semantic: normalizeJailbreakSemanticConfig(jailbreakSemanticConfig{}),
 	}
 }
 
@@ -132,6 +156,7 @@ func normalizeJailbreakStorageConfig(config jailbreakStorageConfig) jailbreakSto
 	config.Session = normalizeJailbreakSessionConfig(config.Session)
 	config.Output = normalizeJailbreakOutputConfig(config.Output)
 	config.Consensus = normalizeJailbreakConsensusConfig(config.Consensus)
+	config.Semantic = normalizeJailbreakSemanticConfig(config.Semantic)
 	return config
 }
 
@@ -356,14 +381,53 @@ func (g *JailbreakGuard) Evaluate(ctx context.Context, req Request) *JailbreakVe
 			Detail: sessionVerdict.Detail,
 		})
 	}
-	unavailable := loadErr != "" && storage.Consensus.FailClosed
-	consensus := newJailbreakConsensus(votes, storage.Consensus, unavailable)
-	if !jailbreakConsensusBlocked(consensus) {
+	// Pilot scores remain observable without changing existing decisions. Only
+	// a release-approved model under consensus >= 2 can contribute a real vote.
+	var semantic *JailbreakSemanticTestResult
+	semanticUnavailable := false
+	if storage.Semantic.Enabled {
+		semanticStarted := time.Now()
+		vote, unavailable, prob := g.semanticVote(ctx, storage.Semantic, jailbreakSemanticInputText(segments))
+		vote.ObserveOnly = g.semanticObserveOnly() || !storage.Consensus.Enabled || storage.Consensus.MinEngines < 2
+		vote.Unavailable = unavailable
+		semanticUnavailable = unavailable && !vote.ObserveOnly
+		semantic = &JailbreakSemanticTestResult{
+			Enabled: true, Hit: vote.Hit, Score: prob, Threshold: storage.Semantic.Threshold,
+			Unavailable: unavailable, ObserveOnly: vote.ObserveOnly, Detail: vote.Detail,
+		}
+		g.semanticScored.Add(1)
+		if unavailable {
+			g.semanticUnavailable.Add(1)
+		} else {
+			g.semanticLastScore.Store(int64(math.Round(prob * 1000)))
+			if vote.Hit {
+				g.semanticHits.Add(1)
+			}
+		}
+		votes = append(votes, vote)
+		LogJailbreakInfo(EventJailbreakSemanticEvaluated, map[string]any{
+			"request_id": req.RequestID, "config_version": storage.ConfigVersion,
+			"score": prob, "threshold": storage.Semantic.Threshold, "hit": vote.Hit,
+			"unavailable": unavailable, "observe_only": vote.ObserveOnly,
+			"latency_ms": time.Since(semanticStarted).Milliseconds(),
+		})
+	}
+	consensus := newJailbreakConsensus(votes, storage.Consensus, loadErr != "" || semanticUnavailable)
+	blocked := jailbreakConsensusBlocked(consensus)
+	if !blocked && (semantic == nil || (!semantic.Hit && !semantic.Unavailable)) {
 		return nil
 	}
 
 	verdict := buildJailbreakVerdict(mode, storage, result, int(g.clock.Now().Sub(started).Milliseconds()))
+	if !blocked {
+		// Keep the observation attached to Coordinator decisions, never block it.
+		verdict.Kind, verdict.Action = DecisionFlag, jailbreakActionFlag
+	}
 	verdict.Consensus = &consensus
+	verdict.Semantic = semantic
+	if !consensus.Reached && consensus.Unavailable && consensus.FailClosed {
+		verdict.FailClosed = true
+	}
 	// 会话引擎单独命中时，把结论归因到会话风险，便于管理端区分。
 	if sessionHit && result.Score < storage.Threshold {
 		verdict.Score = sessionVerdict.Score
@@ -531,6 +595,9 @@ func (g *JailbreakGuard) recordLastMatch(requestID string, verdict *JailbreakVer
 // 当前模式下会被如何处置——阻断模式为 block，观察模式与关闭（off）模式为 flag，
 // 未达阈值时为 allow，方便管理员在启用前确认规则是否命中。
 func (g *JailbreakGuard) Test(ctx context.Context, text string) JailbreakTestResult {
+	if g == nil {
+		g = NewJailbreakGuard(nil)
+	}
 	storage, riskControl, _, _ := g.snapshot()
 	if g != nil && g.settings != nil {
 		g.ensureFresh(ctx)
@@ -542,10 +609,19 @@ func (g *JailbreakGuard) Test(ctx context.Context, text string) JailbreakTestRes
 	out := JailbreakTestResult{
 		Kind: DecisionAllow, Action: jailbreakActionAllow, Mode: mode, Score: result.Score,
 		Threshold: storage.Threshold, ScanRunes: result.ScanRunes, Matches: result.Matches,
-		LatencyMS: int(time.Since(started).Milliseconds()),
 	}
 	if result.Matches == nil {
 		out.Matches = []JailbreakMatch{}
+	}
+	if storage.Semantic.Enabled {
+		// 测试面板：语义引擎开启时也跑一遍，展示分数与是否命中（不计数、不改运行态）。
+		text := jailbreakSemanticInputText([]string{text})
+		vote, unavailable, prob := g.semanticVote(ctx, storage.Semantic, text)
+		out.Semantic = &JailbreakSemanticTestResult{
+			Enabled: true, Hit: vote.Hit, Score: prob,
+			Threshold: storage.Semantic.Threshold, Unavailable: unavailable, Detail: vote.Detail,
+			ObserveOnly: g.semanticObserveOnly() || !storage.Consensus.Enabled || storage.Consensus.MinEngines < 2,
+		}
 	}
 	if result.Score >= storage.Threshold {
 		if mode == JailbreakGuardModeBlock {
@@ -557,6 +633,7 @@ func (g *JailbreakGuard) Test(ctx context.Context, text string) JailbreakTestRes
 			out.Action = jailbreakActionFlag
 		}
 	}
+	out.LatencyMS = int(time.Since(started).Milliseconds())
 	return out
 }
 
@@ -581,6 +658,7 @@ func jailbreakPublicConfig(storage jailbreakStorageConfig, riskControl bool) Jai
 		UpdatedBy: storage.UpdatedBy, ChangeSummary: storage.ChangeSummary,
 		Obfuscation: storage.Obfuscation, Session: storage.Session,
 		Output: storage.Output, Consensus: storage.Consensus,
+		Semantic: jailbreakSemanticPublicConfigFrom(storage.Semantic, storage.Consensus),
 	}
 }
 
@@ -606,6 +684,9 @@ func (g *JailbreakGuard) SaveConfig(ctx context.Context, req UpdateJailbreakGuar
 	if err := validateJailbreakRuleIDs(req.DisabledRuleIDs); err != nil {
 		return JailbreakGuardConfig{}, err
 	}
+	if req.Consensus != nil && req.Consensus.MinEngines != 0 && (req.Consensus.MinEngines < MinJailbreakConsensusMinEngines || req.Consensus.MinEngines > MaxJailbreakConsensusMinEngines) {
+		return JailbreakGuardConfig{}, infraerrors.BadRequest("jailbreak_guard_consensus_min_engines_invalid", "共识门槛必须在 1 到 4 之间，且不能超过实际可参与的输入引擎数")
+	}
 
 	g.saveMu.Lock()
 	defer g.saveMu.Unlock()
@@ -629,11 +710,26 @@ func (g *JailbreakGuard) SaveConfig(ctx context.Context, req UpdateJailbreakGuar
 	tiers := mergeJailbreakTierConfigs(current, req)
 	next.Obfuscation, next.Session, next.Output, next.Consensus =
 		tiers.Obfuscation, tiers.Session, tiers.Output, tiers.Consensus
+	// 第五路：语义引擎。nil 沿用当前配置；api_key 明文只在此处加密成密文保存。
+	if req.Semantic != nil && strings.TrimSpace(req.Semantic.APIKey) != "" && !g.encryptionKeyConfigured {
+		return JailbreakGuardConfig{}, infraerrors.BadRequest("jailbreak_guard_encryption_key_required", "请先配置固定 TOTP_ENCRYPTION_KEY，再保存嵌入端点凭据")
+	}
+	semanticNext, err := applyJailbreakSemanticUpdate(current.Semantic, req.Semantic, g.encryptor)
+	if err != nil {
+		return JailbreakGuardConfig{}, err
+	}
+	if err := validateJailbreakSemanticConfig(semanticNext); err != nil {
+		return JailbreakGuardConfig{}, err
+	}
+	next.Semantic = semanticNext
 	next = normalizeJailbreakStorageConfig(next)
 	next.ConfigVersion = current.ConfigVersion + 1
 	next.UpdatedAt = now
 	next.UpdatedBy = actorID
 	if err := validateJailbreakTierConfigs(next); err != nil {
+		return JailbreakGuardConfig{}, err
+	}
+	if err := g.validateInputConsensusReachability(next); err != nil {
 		return JailbreakGuardConfig{}, err
 	}
 	next.ChangeSummary = jailbreakChangeSummary(current, req, mode, next)
@@ -730,6 +826,10 @@ func jailbreakChangeSummary(current jailbreakStorageConfig, req UpdateJailbreakG
 		parts = append(parts, fmt.Sprintf("disabled_rules %d→%d", len(current.DisabledRuleIDs), len(req.DisabledRuleIDs)))
 	}
 	parts = append(parts, describeJailbreakTiers(current, next)...)
+	if current.Semantic != next.Semantic {
+		// Audit the change without exposing endpoint addresses or credentials.
+		parts = append(parts, "semantic configuration updated")
+	}
 	if len(parts) == 0 {
 		return "no-op save"
 	}
@@ -798,6 +898,16 @@ func (g *JailbreakGuard) Runtime(ctx context.Context) JailbreakGuardRuntime {
 		ConsensusMinEngines: storage.Consensus.MinEngines,
 		ConsensusFailClosed: storage.Consensus.FailClosed,
 		CanaryEnabled:       storage.Output.Enabled && storage.Output.Canary,
+
+		SemanticEnabled:          storage.Semantic.Enabled,
+		SemanticModel:            storage.Semantic.Model,
+		SemanticModelVersion:     jailbreakSemanticModelVersion(),
+		SemanticThreshold:        storage.Semantic.Threshold,
+		SemanticScoredTotal:      g.semanticScored.Load(),
+		SemanticHitTotal:         g.semanticHits.Load(),
+		SemanticUnavailableTotal: g.semanticUnavailable.Load(),
+		SemanticLastScore:        float64(g.semanticLastScore.Load()) / 1000,
+		SemanticObserveOnly:      g.semanticObserveOnly() || !storage.Consensus.Enabled || storage.Consensus.MinEngines < 2,
 	}
 	if !loadedAt.IsZero() {
 		at := loadedAt

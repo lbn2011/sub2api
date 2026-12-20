@@ -160,5 +160,6 @@ func describeJailbreakTiers(current, next jailbreakStorageConfig) []string {
 	appendTier("session", current.Session.Enabled, next.Session.Enabled)
 	appendTier("output", current.Output.Enabled, next.Output.Enabled)
 	appendTier("consensus", current.Consensus.Enabled, next.Consensus.Enabled)
+	appendTier("semantic", current.Semantic.Enabled, next.Semantic.Enabled)
 	return parts
 }
