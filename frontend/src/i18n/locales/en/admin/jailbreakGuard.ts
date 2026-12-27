@@ -75,7 +75,7 @@ export default {
       enabled: 'Enable semantic scoring (observe-only)',
       baseUrl: 'Endpoint URL',
       model: 'Model',
-      modelHint: 'The current pilot supports only this same-trained BGE-M3 identity: @cf/baai/bge-m3, BAAI/bge-m3, bge-m3, or bge-m3:latest.',
+      modelHint: "The current pilot supports only this same-trained BGE-M3 identity: {'@'}cf/baai/bge-m3, BAAI/bge-m3, bge-m3, or bge-m3:latest.",
       timeout: 'Timeout (ms, 100–30000)',
       threshold: 'Hit threshold (0.01–0.99)',
       credentials: 'API credentials',

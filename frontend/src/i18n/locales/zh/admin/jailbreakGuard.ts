@@ -75,7 +75,7 @@ export default {
       enabled: '启用语义评分（仅观察）',
       baseUrl: '服务端点 URL',
       model: '模型',
-      modelHint: '当前 pilot 仅支持同一训练身份的 BGE-M3 模型：@cf/baai/bge-m3、BAAI/bge-m3、bge-m3 或 bge-m3:latest。',
+      modelHint: "当前 pilot 仅支持同一训练身份的 BGE-M3 模型：{'@'}cf/baai/bge-m3、BAAI/bge-m3、bge-m3 或 bge-m3:latest。",
       timeout: '超时（毫秒，100–30000）',
       threshold: '命中阈值（0.01–0.99）',
       credentials: 'API 凭据',
